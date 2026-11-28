@@ -16,21 +16,27 @@ jobs:
    - uses: actions/setup-go@v5
      with:
       go-version: '1.23'
-   - name: Build Go Engine (arm64-v8a)
-     run: |
-       NDK_PATH="$ANDROID_HOME/ndk/$(ls $ANDROID_HOME/ndk)"
-       cd app/jni/re2_engine
-       go get github.com/veandco/go-sdl2/sdl github.com/go-gl/gl/v3.1/gles2/gl
-       go mod tidy
-       mkdir -p ../../src/main/jniLibs/arm64-v8a
-       CO_ENABLED=1 GOOS=android GOARCH=arm64 CC="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang" CGO_CFLAGS="-I../SDL2/include" CGO_LDFLAGS="-L../../build/intermediates/ndkBuild/debug/obj/local/arm64-v8a -lSDL2 -lGLESV3 -llog" go build -buildmode=c-shared -o ../../src/main/jniLibs/arm64-v8a/libmain.so .
-   - name: Build APK
+   - name: Build SDL2
      run: |
        sed -i "s|abiFilters.*|abiFilters 'arm64-v8a'|g" app/build.gradle
-       chmod +X gradlew && ./gradlew assembleDebug
+       echo "APP_ABI := arm64-v8a" > app/jni/Application.mk
+       echo "APP_PLATFORM := android-21" >> app/jni/Application.mk
+       chmod +X gradlew && ./gradlew externalNativeBuildDebug
+   - name: Build Go Engine (arm64-v8a)
+     run: |
+       NDK="$ANDROID_HOME/ndk/$(ls $ANDROID_HOME/ndk)"
+       SDL_LIB_DIR="$(find app/build -name "libSDL2.so" -exec dirname {} \;|head -n 1)"
+       cd app/jni/re2_engine
+       go get github.com/veandco/go-sdl2/sdl@v0.4.40 github.com/go-gl/gl/v3.2-es/gl
+       go mod tidy
+       mkdir -p ../../src/main/jniLibs/arm64-v8a
+       CO_ENABLED=1 GOOS=android GOARCH=arm64 CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang" CGO_CFLAGS="-I../SDL2/include" CGO_LDFLAGS="-L../../../$SD\_LIB_DIR -lSDL2 -lGLESV3 -llog" go build -buildmode=c-shared -o ../../src/main/jniLibs/arm64-v8a/libmain.so .
+   - name: Build APK
+     run: |
+       ./gradlew assembleDebug
        mv app/build/outputs/apk/debug/*.apk VSR_RE2_1998-VanFug.apk
    - uses: softprops/action-gh-release@v2
      with:
       tag_name: v0.1-re2
       name: VSR_RE2_1998 v0.1 (arm64 by VanFug)
-      files: VSR_RE2_1998-VanFug.apk
+      files: VSR_RE2_1998-VanFug.apk
