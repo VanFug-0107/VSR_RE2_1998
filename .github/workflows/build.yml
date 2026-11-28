@@ -1,41 +1,36 @@
-name: Build VSR_RE2_1998 APK
-on:
- push:
-  branches: [ main ]
+name: Build VSR_RE2_1998
+on: [push]
 permissions:
- contents: write
+  contents: write
 jobs:
- build:
-  runs-on: ubuntu-latest
-  steps:
-   - uses: actions/checkout@v4
-   - uses: actions/setup-java@v4
-     with:
-      distribution: temurin
-      java-version: 17
-   - uses: actions/setup-go@v5
-     with:
-      go-version: '1.23'
-   - name: Build SDL2
-     run: |
-       echo "APP_ABI := arm64-v8a" > app/jni/Application.mk
-       echo "APP_PLATFORM := android-21" >> app/jni/Application.mk
-       chmod +x gradlew && ./gradlew externalNativeBuildDebug
-   - name: Build Go Engine (arm64-v8a)
-     run: |
-       NDK="$ANDROID_HOME/ndk/$(ls $ANDROID_HOME/ndk)"
-       SDL_LIB_DIR="$(find app/build -name "libSDL2.so" -exec dirname {} \;|head -n 1)"
-       cd app/jni/re2_engine
-       go get github.com/veandco/go-sdl2/sdl@v0.4.40 github.com/go-gl/gl/v3.2-es/gl
-       go mod tidy
-       mkdir -p ../../src/main/jniLibs/arm64-v8a
-       CGO_ENABLED=1 GOOS=android GOARCH=arm64 CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang" CGO_CFLAGS="-I../SDL2/include" CGO_LDFLAGS="-L../../../$SD\_LIB_DIR -lSDL2 -lGLESV3 -llog" go build -buildmode=c-shared -o ../../src/main/jniLibs/arm64-v8a/libmain.so .
-   - name: Build APK
-     run: |
-       ./gradlew assembleDebug
-       mv app/build/outputs/apk/debug/*.apk VSR_RE2_1998-VanFug.apk
-   - uses: softprops/action-gh-release@v2
-     with:
-      tag_name: v0.1-re2
-      name: VSR_RE2_1998 v0.1 (arm64 by VanFug)
-      files: VSR_RE2_1998-VanFug.apk
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - run: |
+          echo "APP_ABI := arm64-v8a" > app/jni/Application.mk
+          echo "APP_PLATFORM := android-21" >> app/jni/Application.mk
+          chmod +x gradlew && ./gradlew externalNativeBuildDebug
+      - run: |
+          NDK="$ANDROID_HOME/ndk/$(ls $ANDROID_HOME/ndk)"
+          SDL_DIR="$(find app/build -name "libSDL2.so" -exec dirname {} \; | head -n 1)"
+          cd app/jni/re2_engine
+          go get ://github.com ://github.com
+          go mod tidy
+          mkdir -p ../../src/main/jniLibs/arm64-v8a
+          CGO_ENABLED=1 GOOS=android GOARCH=arm64 CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang" CGO_CFLAGS="-I../SDL2/include" CGO_LDFLAGS="-L../../../$SDL_DIR -lSDL2 -lGLESv3 -llog" go build -buildmode=c-shared -o ../../src/main/jniLibs/arm64-v8a/libmain.so .
+      - run: |
+          ./gradlew assembleDebug
+          mv app/build/outputs/apk/debug/*.apk VSR_RE2_1998-VanFug.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1-re2
+          name: VSR_RE2_1998 v0.1 (by VanFug)
+          files: VSR_RE2_1998-VanFug.apk
