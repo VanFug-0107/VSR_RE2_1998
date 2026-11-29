@@ -83,6 +83,62 @@ static int readBitFieldArray(BitReader& br, const UnpackArray& a, int start) {
   }
   return cur;
 }
+static bool decodeADT(const std::string& path, uint32_t* outPixels) {
+  FILE* f = fopen(path.c_str(), "rb"); if (!f) return false;
+  fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+  if (sz <= 8) { fclose(f); return false; }
+  std::vector<uint8_t> buf(sz); fread(buf.data(), 1, sz, f); fclose(f);
+  BitReader br(buf.data(), buf.size(), 4);
+  std::vector<uint8_t> tmp16k(16384, 0), img; img.reserve(320 * 256 * 2);
+  int tmpOff = 0;
+  while (br.bytePos < br.size) {
+    uint16_t bLen = (uint16_t)br.readByte() | ((uint16_t)br.readByte() << 8);
+    if (bLen == 0) break;
+    UnpackArray a1(16), a2(512), a3(16); uint32_t prev = 0;
+    for (int i = 0; i < 16; i++) { int b = br.readBit(); if (b < 0) return false; if (b == 1) prev ^= readBinaryNumber(br); a1.ptr8.at(i).length = prev; }
+    initArrayStart(a1); initArrayTree(a1);
+    std::vector<int> a2t(512, 0); int cb = br.readBit(); if (cb < 0) return false; int j = 0;
+    while (j < 512) {
+      int cf = (int)readBinaryNumber(br); if (cf <= 0 || j + cf > 512) break;
+      for (int i = 0; i < cf; i++) a2t.at(j + i) = (cb == 1) ? readBitFieldArray(br, a1, 16) : 0;
+      cb = 1 - cb; j += cf;
+    }
+    int acc = 0; for (int i = 0; i < 512; i++) { acc ^= a2t.at(i); a2.ptr8.at(i).length = acc; }
+    initArrayStart(a2); initArrayTree(a2);
+    prev = 0; for (int i = 0; i < 16; i++) { int b = br.readBit(); if (b < 0) return false; if (b == 1) prev ^= readBinaryNumber(br); a3.ptr8.at(i).length = prev; }
+    initArrayStart(a3); initArrayTree(a3);
+    for (int i = 0; i < (int)bLen; i++) {
+      int cf = readBitFieldArray(br, a2, 512);
+      if (cf < 256) { img.push_back((uint8_t)cf); tmp16k.at(tmpOff) = (uint8_t)cf; tmpOff = (tmpOff + 1) & 0x3FFF; }
+      else {
+        int nv = cf - 0xFD, df = readBitFieldArray(br, a3, 16);
+        if (df != 0) { int nb = df - 1; df = (int)(br.readNumBits(nb) & 0xFFFF) + (1 << nb); }
+        int so = (tmpOff - df - 1) & 0x3FFF;
+        for (int k = 0; k < nv; k++) { uint8_t v = tmp16k.at(so); tmp16k.at(tmpOff) = v; img.push_back(v); so = (so + 1) & 0x3FFF; tmpOff = (tmpOff + 1) & 0x3FFF; }
+      }
+    }
+  }
+  size_t n16 = img.size() / 2; if (n16 < 256 * 240) return false;
+  std::vector<uint16_t> c16(320 * 256, 0), w(320 * 240, 0);
+  for (size_t i = 0; i < n16 && i < c16.size(); i++) c16.at(i) = (uint16_t)img.at(i * 2) | ((uint16_t)img.at(i * 2 + 1) << 8);
+  for (int y = 0; y < 240; y++) for (int x = 0; x < 256; x++) w.at(y * 320 + x) = c16.at(256 * y + x);
+  int oy = 256;
+  for (int y = 0; y < 128; y += 2, oy++) for (int ox = 0; ox < 64; ox++) {
+    if ((size_t)(ox + 256 * oy) < c16.size()) w.at(y * 320 + 256 + ox) = c16.at(ox + 256 * oy);
+    if ((size_t)(128 + ox + 256 * oy) < c16.size()) w.at((y + 1) * 320 + 256 + ox) = c16.at(128 + ox + 256 * oy);
+  }
+  oy = 256;
+  for (int y = 128; y < 240; y += 2, oy++) for (int ox = 0; ox < 64; ox++) {
+    if ((size_t)(64 + ox + 256 * oy) < c16.size()) w.at(y * 320 + 256 + ox) = c16.at(64 + ox + 256 * oy);
+    if ((size_t)(192 + ox + 256 * oy) < c16.size()) w.at((y + 1) * 320 + 256 + ox) = c16.at(192 + ox + 256 * oy);
+  }
+  for (int i = 0; i < 320 * 240; i++) {
+    uint16_t p = w.at(i);
+    *(outPixels + i) = 0xFF000000u | ((((p & 0x1F) * 255) / 31) << 16) | (((((p >> 5) & 0x1F) * 255) / 31) << 8) | ((((p >> 10) & 0x1F) * 255) / 31);
+  }
+  return true;
+}
+
 static std::string findCI(const std::string& d, const char* t) {
   DIR* dir = opendir(d.c_str()); if (!dir) return "";
   struct dirent* e;
