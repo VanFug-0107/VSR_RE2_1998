@@ -22,7 +22,7 @@ jobs:
           NDK="$ANDROID_HOME/ndk/$(ls $ANDROID_HOME/ndk)"
           SDL_DIR="$(find app/build -name "libSDL2.so" -exec dirname {} \; | head -n 1)"
           cd app/jni/re2_engine
-          go get github.com/veandco/go-sdl2/sdl@v0.4.40 github.com/go-gl/gl/v3.1/gles2
+          go get ://github.com
           go mod tidy
           mkdir -p ../../src/main/jniLibs/arm64-v8a
           CGO_ENABLED=1 GOOS=android GOARCH=arm64 CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang" CGO_CFLAGS="-I../SDL2/include" CGO_LDFLAGS="-L../../../$SDL_DIR -lSDL2 -lGLESV3 -llog" go build -buildmode=c-shared -o ../../src/main/jniLibs/arm64-v8a/libmain.so .
