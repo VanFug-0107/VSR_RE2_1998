@@ -146,6 +146,27 @@ static std::string findCI(const std::string& d, const char* t) {
   closedir(dir); return "";
 }
 
+
+static uint32_t* gBgPx = nullptr;
+static bool gHasBg = false;
+static bool loadRoomBg(int idx) {
+  if (!gBgPx) gBgPx = (uint32_t*)malloc(320 * 240 * 4);
+  std::string bp = findCI(findCI(findCI(gBasePath, "Common"), "Data"), "Roomcut.bin");
+  FILE* f = fopen(bp.c_str(), "rb"); if (!f) return false;
+  fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+  uint32_t foff = 0; if (fread(&foff, 4, 1, f) != 1 || foff < 8) { fclose(f); return false; }
+  int n = (int)(foff / 4), id = idx % n;
+  fseek(f, id * 4, SEEK_SET);
+  uint32_t o1 = 0, o2 = (uint32_t)sz; fread(&o1, 4, 1, f);
+  if (id + 1 < n) fread(&o2, 4, 1, f);
+  if (o2 <= o1 || o2 > (uint32_t)sz) { fclose(f); return false; }
+  std::string tmp = "/data/data/com.vanfug.vsrre2/cache/bg.adt";
+  std::vector<uint8_t> b(o2 - o1); fseek(f, o1, SEEK_SET); fread(b.data(), 1, b.size(), f); fclose(f);
+  FILE* out = fopen(tmp.c_str(), "wb"); if (!out) return false;
+  fwrite(b.data(), 1, b.size(), out); fclose(out);
+  return decodeADT(tmp, gBgPx);
+}
+
 struct RoomCam { float cx, cy, cz, tx, ty, tz; };
 static std::vector<RoomCam> gCams;
 static std::string gRoomStatus = "ROOM1000.RDT";
@@ -157,7 +178,7 @@ static void loadRoomRDT(int charIdx, int roomIdx) {
   FILE* f = fopen(findCI(rdpDir, rName.data()).c_str(), "rb");
   if (f) {
     std::vector<uint8_t> hdr(64, 0); fread(hdr.data(), 1, 64, f);
-    int nCam = hdr.at(1); uint32_t camOff = *(uint32_t*)(hdr.data() + 24);
+    int nCam = hdr.at(1); uint32_t camOff = *(uint32_t*)(hdr.data() + 36);
     if (nCam > 0 && nCam <= 16 && camOff > 0) {
       fseek(f, camOff, SEEK_SET);
       for (int i = 0; i < nCam; i++) {
@@ -173,7 +194,7 @@ static void loadRoomRDT(int charIdx, int roomIdx) {
     std::vector<char> st(128, 0); snprintf(st.data(), 128, "%s (%d CAMERAS) • CAM 1", rName.data(), (int)gCams.size()); gRoomStatus = st.data();
   } else gRoomStatus = std::string(rName.data()) + " (3D STAGE)";
   if (gCams.empty()) { gCams.push_back({0.0f, 3.8f, -6.5f, 0.0f, 1.0f, 0.0f}); gCams.push_back({-5.5f, 4.2f, -4.0f, 0.0f, 1.0f, 0.0f}); }
-  gCamIdx = 0;
+  gCamIdx = 0; gHasBg = loadRoomBg(roomIdx * 6 + gCamIdx);
 }
 
 static void drawBox3D(jint* px, float cx, float cy, float cz, float w, float h, float camX, float camY, float camZ, float lookX, float lookY, float lookZ, uint32_t col) {
@@ -184,7 +205,7 @@ static void drawBox3D(jint* px, float cx, float cy, float cz, float w, float h, 
   float dx = cx - camX, dy = cy - camY, dz = cz - camZ;
   float zCam = dx * fx + dy * fy + dz * fz; if (zCam < 0.8f) return;
   int sx = 160 + (int)(((dx * rx + dz * rz) * 240.0f) / zCam);
-  int sy = 120 - (int)(((dx * ux + dy * uy + dz * uz) * 240.0f) / zCam);
+  int sy = 120 + (int)(((dx * ux + dy * uy + dz * uz) * 240.0f) / zCam);
   int sw = (int)((w * 240.0f) / zCam); if (sw < 2) sw = 2;
   int sh = (int)((h * 240.0f) / zCam); if (sh < 2) sh = 2;
   for (int y = sy - sh; y <= sy + sh; y++) {
@@ -211,7 +232,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_libsdl_app_GameActivity_NativeGetS
 extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_GameActivity_NativeAction(JNIEnv*, jclass, jint cmd, jint arg) {
   if (cmd == 1) { gChar = arg; gMode = 1; gRoomNum = 0; gPX = 0.0f; gPZ = 0.0f; gPAngle = 0.0f; loadRoomRDT(gChar, gRoomNum); }
   else if (cmd == 2) gJoyDir = arg; else if (cmd == 3) { if (arg == 1) gMuzzleTimer = 6; } else if (cmd == 4) gMode = 0;
-  else if (cmd == 5) { if (!gCams.empty()) { gCamIdx = (gCamIdx + 1) % (int)gCams.size(); std::vector<char> st(128, 0); snprintf(st.data(), 128, "ROOM10%X0.RDT • CAMERA %d/%d", gRoomNum & 0xF, gCamIdx + 1, (int)gCams.size()); gRoomStatus = st.data(); } }
+  else if (cmd == 5) { if (!gCams.empty()) { gCamIdx = (gCamIdx + 1) % (int)gCams.size(); gHasBg = loadRoomBg(gRoomNum * 6 + gCamIdx); std::vector<char> st(128, 0); snprintf(st.data(), 128, "ROOM10%X0.RDT • CAMERA %d/%d", gRoomNum & 0xF, gCamIdx + 1, (int)gCams.size()); gRoomStatus = st.data(); } }
   else if (cmd == 6) { gRoomNum = (gRoomNum + 1) % 8; gPX = 0.0f; gPZ = 0.0f; loadRoomRDT(gChar, gRoomNum); }
   else if (cmd == 7) gRunning = (arg != 0);
 }
@@ -230,7 +251,7 @@ extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_GameActivity_NativeRender(
     RoomCam c = gCams.empty() ? RoomCam{0.0f, 3.8f, -6.5f, 0.0f, 1.0f, 0.0f} : gCams.at(gCamIdx % (int)gCams.size());
     float camX = sinf(gCamIdx * 1.4f) * 5.2f, camY = 3.4f, camZ = -cosf(gCamIdx * 1.4f) * 5.2f;
     if (!gCams.empty() && fabsf(c.cx) + fabsf(c.cz) > 0.2f && fabsf(c.cx) < 40.0f) { camX = c.cx * 0.25f; camY = 3.2f; camZ = c.cz * 0.25f; }
-    for (int y = 0; y < 240; y++) for (int x = 0; x < 320; x++) {
+    if (gHasBg && gBgPx) memcpy(px, gBgPx, 320 * 240 * 4); else for (int y = 0; y < 240; y++) for (int x = 0; x < 320; x++) {
       if (y < 95) { int glow = ((x + gRoomNum * 37) % 90 < 30) ? 28 : 12; *(px + y * 320 + x) = 0xFF000000u | ((18 + glow) << 16) | (10 << 8) | 18; }
       else { float d = (float)(y - 94) / 146.0f; int tile = (((int)(x * 0.12f / (d + 0.15f)) + (int)(12.0f / (d + 0.15f))) & 1); int b = tile ? 48 : 34; *(px + y * 320 + x) = 0xFF000000u | ((b + 8) << 16) | (b << 8) | (b + 4); }
     }
