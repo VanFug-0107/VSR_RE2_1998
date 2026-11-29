@@ -28,9 +28,20 @@ func SDL_main(argc C.int, argv **C.char) C.int {
 	return 0
 }
 
+func writeLog(m string) { os.WriteFile("/sdcard/Download/re2_log.txt", []byte(m + "\n"), 0666) }
+
 func main() {
+writeLog("1. Engine started")
+defer func() {
+if r := recover(); r != nil {
+os.WriteFile("/sdcard/VSR_RE2_1998/re2_error.txt", []byte(fmt.Sprintf("PANIC: %v", r)), 0666)
+}
+}()
+os.WriteFile("/sdcard/VSR_RE2_1998/re2_error.txt", []byte("STEP 1: main started"), 0666)
 	os.MkdirAll("/sdcard/VSR_RE2_1998/data", 0777)
+	os.WriteFile("/sdcard/VSR_RE2_1998/re2_error.txt", []byte("STEP 3: validating files"), 0666)
 	if err := resource.ValidateFilesExist(); err != nil {
+writeLog("2. File missing: " + err.Error())
 		log.Println("File validation failed:", err)
 		return
 	}
@@ -41,16 +52,21 @@ func main() {
 	}
 	defer sdl.Quit()
 
+	os.WriteFile("/sdcard/VSR_RE2_1998/re2_error.txt", []byte("STEP 2: creating window"), 0666)
 	windowHandler := client.NewWindowHandler(WINDOW_WIDTH, WINDOW_HEIGHT, "VSR_RE2_1998 by VanFug")
 
-	renderDef, gameDef, gameStateManager := initializeGame()
+	os.WriteFile("/sdcard/VSR_RE2_1998/re2_error.txt", []byte("STEP 4: init OpenGL & game"), 0666)
+	writeLog("2. Files OK! Init OpenGL...")
+renderDef, gameDef, gameStateManager := initializeGame()
+writeLog("3. OpenGL OK! Creating states...")
 	defer renderDef.ShaderSystem.Delete()
 
 	stateInputs, err := createStateInputs(renderDef, gameDef)
 	if err != nil {
-		log.Fatal(err)
+		writeLog("Loop error: " + err.Error()); return
 	}
 
+	os.WriteFile("/sdcard/VSR_RE2_1998/re2_error.txt", []byte("STEP 5: running game loop!"), 0666)
 	runMainGameLoop(windowHandler, gameStateManager, stateInputs, renderDef)
 }
 func initializeGame() (*render.RenderDef, *game.GameDef, *state.GameStateManager) {

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:versionCode="3" android:versionName="0.2.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:versionCode="4" android:versionName="0.2.2">
   <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
   <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
   <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
-  <application android:label="VSR_RE2_1998 v0.2.1" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:requestLegacyExternalStorage="true" android:hardwareAccelerated="true">
+  <application android:label="VSR_RE2_1998 v0.2.2" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:requestLegacyExternalStorage="true" android:hardwareAccelerated="true">
     <activity android:name="org.libsdl.app.LoaderActivity" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
