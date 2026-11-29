@@ -5,7 +5,7 @@ import (
 
 	"github.com/OpenBiohazard2/OpenBiohazard2/fileio"
 	"github.com/OpenBiohazard2/OpenBiohazard2/shader"
-	"github.com/go-gl/gl/v3.1/gles2"
+"github.com/OpenBiohazard2/OpenBiohazard2/gles"
 	"github.com/go-gl/mathgl/mgl32"
 )
 

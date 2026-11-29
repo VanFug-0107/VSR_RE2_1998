@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/go-gl/gl/v3.1/gles2"
+"github.com/OpenBiohazard2/OpenBiohazard2/gles"
 )
 
 type Shader struct {

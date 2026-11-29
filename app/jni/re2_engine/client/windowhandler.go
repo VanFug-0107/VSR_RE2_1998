@@ -1,7 +1,7 @@
 package client
 
 import (
-    "github.com/go-gl/gl/v3.1/gles2"
+"github.com/OpenBiohazard2/OpenBiohazard2/gles"
     "github.com/veandco/go-sdl2/sdl"
 )
 

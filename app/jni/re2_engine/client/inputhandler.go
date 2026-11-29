@@ -2,7 +2,6 @@ package client
 
 import (
     "github.com/go-gl/mathgl/mgl64"
-    "github.com/veandco/go-sdl2/sdl"
 )
 
 type Action int
