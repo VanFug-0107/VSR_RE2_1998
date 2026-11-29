@@ -22,11 +22,7 @@ const (
 	WINDOW_HEIGHT = 720
 )
 
-//export SDL_main
-func SDL_main(argc C.int, argv **C.char) C.int {
-	main()
-	return 0
-}
+
 
 func writeLog(m string) { os.WriteFile("/sdcard/Download/re2_log.txt", []byte(m + "\n"), 0666) }
 
@@ -113,4 +109,9 @@ func runMainGameLoop(windowHandler *client.WindowHandler, gameStateManager *stat
 			log.Fatal(err)
 		}
 	}
+}
+
+//export RunRE2Engine
+func RunRE2Engine() {
+	main()
 }
