@@ -133,7 +133,20 @@ public class LoaderActivity extends Activity {
         }
 
         try {
-            FileOutputStream fos = new FileOutputStream(new File(getFilesDir(), "data_path.txt"));
+            try {
+            File shDir = new File(root, "VSR_RE2_1998/shader");
+            shDir.mkdirs();
+            for (String fn : new String[]{"openbiohazard2.vert", "openbiohazard2.frag"}) {
+                java.io.InputStream is = getAssets().open("shader/" + fn);
+                FileOutputStream fos = new FileOutputStream(new File(shDir, fn));
+                byte[] buf = new byte[4096];
+                int r;
+                while ((r = is.read(buf)) != -1) fos.write(buf, 0, r);
+                fos.close();
+                is.close();
+            }
+        } catch (Exception ignored) {}
+        FileOutputStream fos = new FileOutputStream(new File(getFilesDir(), "data_path.txt"));
             fos.write(found.getBytes());
             fos.close();
         } catch (Exception ignored) {}

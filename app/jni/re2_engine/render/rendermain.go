@@ -47,7 +47,7 @@ func InitRenderer(windowWidth int, windowHeight int) *RenderDef {
 
 	gl.ClearColor(0.0, 0.0, 0.0, 1.0)
 	gl.Enable(gl.DEPTH_TEST)
-	gl.Enable(gl.MULTISAMPLE)
+	// gl.Enable(gl.MULTISAMPLE)
 	gl.Enable(gl.BLEND)
 	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
 

@@ -49,7 +49,8 @@ if err := resource.ValidateFilesExist(); err != nil {
 writeLog("2. Missing file: " + err.Error())
 return
 }
-writeLog("2. Files validated OK")
+	os.Chdir("/sdcard/VSR_RE2_1998")
+	writeLog("2. Files & Shaders OK")
 
 gRender = render.InitRenderer(int(width), int(height))
 writeLog("3. InitRenderer OK")
