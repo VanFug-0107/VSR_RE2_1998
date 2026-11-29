@@ -35,7 +35,7 @@ func InitRenderer(windowWidth int, windowHeight int) *RenderDef {
 		panic(err)
 	}
 
-	version := gl.GoStr(gl.GetString(gl.VERSION))
+	version := "OpenGL ES 3.0"
 	fmt.Println("OpenGL version", version)
 
 	// Initialize shader system

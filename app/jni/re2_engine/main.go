@@ -3,6 +3,7 @@ package main
 import "C"
 import (
 	"fmt"
+	"runtime"
 	"os"
 
 	"github.com/OpenBiohazard2/OpenBiohazard2/client"
@@ -13,40 +14,58 @@ import (
 	"github.com/OpenBiohazard2/OpenBiohazard2/ui"
 	"github.com/OpenBiohazard2/OpenBiohazard2/ui_render"
 )
+
 var (
-gWindow  *client.WindowHandler
-gRender  *render.RenderDef
-gGame    *game.GameDef
-gState   *state.GameStateManager
-gInputs  map[string]interface{}
-gReady   bool
+gWindow *client.WindowHandler
+gRender *render.RenderDef
+gGame   *game.GameDef
+gState  *state.GameStateManager
+gInputs map[string]interface{}
+gReady  bool
 )
 
 func writeLog(m string) {
-os.WriteFile("/sdcard/Download/re2_log.txt", []byte(m+"\n"), 0666)
+f, err := os.OpenFile("/sdcard/Download/re2_log.txt", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+if err == nil {
+f.WriteString(m + "\n")
+f.Close()
+}
 }
 
 //export NativeInit
 func NativeInit(width, height C.int) {
-writeLog("1. NativeInit started")
+runtime.LockOSThread()
+os.Remove("/sdcard/Download/re2_log.txt")
+defer func() {
+if r := recover(); r != nil {
+writeLog(fmt.Sprintf("PANIC in NativeInit: %v", r))
+}
+}()
+
+writeLog(fmt.Sprintf("1. NativeInit %dx%d", int(width), int(height)))
 gWindow = client.NewWindowHandler(int(width), int(height), "VSR_RE2_1998")
+
 if err := resource.ValidateFilesExist(); err != nil {
 writeLog("2. Missing file: " + err.Error())
 return
 }
-writeLog("2. Files OK! Init OpenGL...")
+writeLog("2. Files validated OK")
+
 gRender = render.InitRenderer(int(width), int(height))
+writeLog("3. InitRenderer OK")
+
 gGame = game.NewGame(1, 0, 0)
 gState = state.NewGameStateManager()
+writeLog("4. GameStateManager OK")
 
 mainGameStateInput, err := state.NewMainGameStateInput(gRender, gGame)
 if err != nil {
-writeLog("3. MainGameState error: " + err.Error())
+writeLog("5. MainGameState error: " + err.Error())
 return
 }
 inventoryStateInput, err := state.NewInventoryStateInput(gRender)
 if err != nil {
-writeLog("3. InventoryState error: " + err.Error())
+writeLog("5. InventoryState error: " + err.Error())
 return
 }
 gInputs = map[string]interface{}{
@@ -56,7 +75,7 @@ gInputs = map[string]interface{}{
 "inventory":   inventoryStateInput,
 }
 gReady = true
-writeLog("3. Engine READY! Rendering frames...")
+writeLog("6. ENGINE READY!")
 }
 
 //export NativeStep
@@ -64,6 +83,12 @@ func NativeStep() {
 if !gReady {
 return
 }
+defer func() {
+if r := recover(); r != nil {
+writeLog(fmt.Sprintf("PANIC in NativeStep: %v", r))
+gReady = false
+}
+}()
 gWindow.StartFrame()
 var err error
 switch gState.GameState {
@@ -79,7 +104,7 @@ case state.GAME_STATE_SPECIAL_MENU:
 err = state.HandleSpecialMenu(gInputs["specialMenu"].(*state.SpecialMenuStateInput), gState, gWindow)
 }
 if err != nil {
-writeLog("Frame error: " + fmt.Sprint(err))
+writeLog("Frame error: " + err.Error())
 gReady = false
 }
 }
