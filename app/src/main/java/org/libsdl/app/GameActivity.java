@@ -49,11 +49,11 @@ public class GameActivity extends Activity {
         int minBuf = AudioTrack.getMinBufferSize(rate, chCfg, AudioFormat.ENCODING_PCM_16BIT);
         AudioTrack at = new AudioTrack(AudioManager.STREAM_MUSIC, rate, chCfg, AudioFormat.ENCODING_PCM_16BIT, Math.max(minBuf, 8192), AudioTrack.MODE_STREAM);
         bgmTrack = at; at.play();
-        short pcm = sb.array();
+        
         int offset = 0, step = 4096;
         while (bgmPlaying) {
           int len = Math.min(step, samples - offset);
-          at.write(pcm, offset, len);
+          at.write(sb.array(), offset, len);
           offset += len;
           if (offset >= samples) offset = 0;
         }

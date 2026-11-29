@@ -93,16 +93,30 @@ static std::vector<int16_t> decodeSapAdpcm(const std::string& path, int& outRate
   return pcm;
 }
 
-extern "C" JNIEXPORT jshortArray JNICALL
-Java_org_libsdl_app_GameActivity_NativeDecodeSap(JNIEnv* env, jclass, jstring jPath, jintArray jMeta) {
-  const char* raw = env->GetStringUTFChars(jPath, nullptr); std::string path = raw ? raw : ""; if (raw) env->ReleaseStringUTFChars(jPath, raw);
-  int rate = 22050, ch = 2; std::vector<int16_t> pcm = decodeSapAdpcm(path, rate, ch);
-  jint* meta = env->GetIntArrayElements(jMeta, nullptr);
-  if (meta) { meta[0] = rate; meta[1] = ch; env->ReleaseIntArrayElements(jMeta, meta, 0); }
-  jshortArray arr = env->NewShortArray((jsize)pcm.size());
-  if (!pcm.empty()) env->SetShortArrayRegion(arr, 0, (jsize)pcm.size(), pcm.data());
-  return arr;
+extern "C" JNIEXPORT jint JNICALL
+Java_org_libsdl_app_GameActivity_NativeDecodeSap(JNIEnv* env, jclass, jstring jPath, jobject jMeta, jobject jOutPcm) {
+  const char* raw = env->GetStringUTFChars(jPath, nullptr);
+  std::string path = raw ? raw : "";
+  if (raw) env->ReleaseStringUTFChars(jPath, raw);
+  int rate = 22050, ch = 2;
+  std::vector<int16_t> pcm = decodeSapAdpcm(path, rate, ch);
+  int* meta = (int*)env->GetDirectBufferAddress(jMeta);
+  if (!meta) {
+    jclass cls = env->GetObjectClass(jMeta);
+    jmethodID mid = env->GetMethodID(cls, "array", "()[I");
+    jintArray arr = (jintArray)env->CallObjectMethod(jMeta, mid);
+    jint* el = env->GetIntArrayElements(arr, nullptr);
+    if (el) { el[0] = rate; el[1] = ch; env->ReleaseIntArrayElements(arr, el, 0); }
+  }
+  jclass sCls = env->GetObjectClass(jOutPcm);
+  jmethodID sMid = env->GetMethodID(sCls, "array", "()[S");
+  jshortArray sArr = (jshortArray)env->CallObjectMethod(jOutPcm, sMid);
+  jsize cap = env->GetArrayLength(sArr);
+  jsize n = (jsize)pcm.size() < cap ? (jsize)pcm.size() : cap;
+  if (n > 0) env->SetShortArrayRegion(sArr, 0, n, pcm.data());
+  return n;
 }
+
 struct BitReader {
   const uint8_t* data; size_t size, bytePos; int bitPos;
   BitReader(const uint8_t* d, size_t s, size_t off) : data(d), size(s), bytePos(off), bitPos(0) {}
