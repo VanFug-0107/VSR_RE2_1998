@@ -20,10 +20,10 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk VSR_RE2_1998-v0.3.2-VanFug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk VSR_RE2_1998-v0.3.5-VanFug.apk
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.2
-          name: VSR_RE2_1998 v0.3.2 (by VanFug)
-          files: VSR_RE2_1998-v0.3.2-VanFug.apk
+          tag_name: v0.3.5
+          name: VSR_RE2_1998 v0.3.5 (by VanFug)
+          files: VSR_RE2_1998-v0.3.5-VanFug.apk
