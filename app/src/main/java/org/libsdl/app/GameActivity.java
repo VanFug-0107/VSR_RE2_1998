@@ -28,7 +28,7 @@ public class GameActivity extends Activity {
       if (!src.exists()) return;
       File out = new File(getCacheDir(), "shot.wav");
       try (FileInputStream fis = new FileInputStream(src); FileOutputStream fos = new FileOutputStream(out)) {
-        ByteBuffer hdr = ByteBuffer.allocate(32); int n = fis.read(hdr.array()), skip = 0;
+        fis.skip(8); ByteBuffer hdr = ByteBuffer.allocate(32); int n = fis.read(hdr.array()), skip = 0;
         for (int i = 0; i < n - 3; i++) if (hdr.get(i) == 'R' && hdr.get(i + 1) == 'I' && hdr.get(i + 2) == 'F' && hdr.get(i + 3) == 'F') { skip = i; break; }
         fos.write(hdr.array(), skip, n - skip);
         ByteBuffer buf = ByteBuffer.allocate(4096); int r;
@@ -48,7 +48,7 @@ public class GameActivity extends Activity {
       File src = new File(bgmDir, trackName); if (!src.exists()) return;
       File outWav = new File(getCacheDir(), "current_bgm.wav");
       try (FileInputStream fis = new FileInputStream(src); FileOutputStream fos = new FileOutputStream(outWav)) {
-        ByteBuffer hdr = ByteBuffer.allocate(32); int n = fis.read(hdr.array()), skip = 0;
+        fis.skip(8); ByteBuffer hdr = ByteBuffer.allocate(32); int n = fis.read(hdr.array()), skip = 0;
         for (int i = 0; i < n - 3; i++) if (hdr.get(i) == 'R' && hdr.get(i + 1) == 'I' && hdr.get(i + 2) == 'F' && hdr.get(i + 3) == 'F') { skip = i; break; }
         fos.write(hdr.array(), skip, n - skip);
         ByteBuffer buf = ByteBuffer.allocate(8192); int r;

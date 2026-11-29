@@ -12,7 +12,7 @@ static bool gHasTitle = false;
 static std::string gBasePath;
 static int gChar = 0, gMode = 0, gJoyDir = 0, gCamIdx = 0, gRoomNum = 0, gMuzzleTimer = 0;
 static bool gRunning = false;
-static float gPX = 0.0f, gPZ = 0.0f, gPAngle = 0.0f;
+static float gPX = 0.0f, gPZ = 0.0f, gPAngle = 0.0f, gAnimT = 0.0f;
 
 struct BitReader {
   const uint8_t* data; size_t size, bytePos; int bitPos;
@@ -286,14 +286,14 @@ static void parseMD1(FILE* f, uint32_t offMesh, int charIdx, std::vector<TriTex>
     float pxOff = (p == 1 || p == 2 || p == 3) ? -0.22f : ((p == 4 || p == 5 || p == 6) ? 0.22f : ((p == 10 || p == 11) ? -0.12f : ((p == 12 || p == 13) ? 0.12f : 0.0f)));
     for (uint32_t i = 0; i < vCnt; i++) {
       int16_t vx, vy, vz, z0; fread(&vx, 2, 1, f); fread(&vy, 2, 1, f); fread(&vz, 2, 1, f); fread(&z0, 2, 1, f);
-      verts.at(i) = {(vx / 850.0f) + pxOff, (-vy / 850.0f) + pyOff, vz / 850.0f};
+      verts.at(i) = {(vx / 1150.0f) + pxOff, (-vy / 1150.0f) + pyOff, vz / 1150.0f};
     }
     struct TIdx { uint16_t n0, v0, n1, v1, n2, v2; };
     std::vector<TIdx> idxs(tCnt);
     fseek(f, baseM + tOff, SEEK_SET);
     for (uint32_t i = 0; i < tCnt; i++) fread(&idxs.at(i), 12, 1, f);
     fseek(f, baseM + txOff, SEEK_SET);
-    uint32_t fCol = (p == 9) ? 0xFFFBD38D : ((charIdx == 0) ? 0xFF2B6CB0 : ((charIdx == 1) ? 0xFFC53030 : 0xFF4F6D4A));
+    uint32_t fCol = (p == 9) ? 0xFFFBD38D : (p >= 10 ? 0xFF1E2430 : ((charIdx == 0) ? 0xFF2B6CB0 : ((charIdx == 1) ? 0xFFC53030 : 0xFF4F6D4A)));
     for (uint32_t i = 0; i < tCnt; i++) {
       uint8_t u0, v0, cl0, cl1, u1, v1, pg0, pg1, u2, v2, z1, z2;
       fread(&u0, 1, 1, f); fread(&v0, 1, 1, f); fread(&cl0, 1, 1, f); fread(&cl1, 1, 1, f);
@@ -377,7 +377,7 @@ static void drawTexturedTri(jint* px, const TriTex& t, float ox, float oy, float
           int u = ((int)(wA * t.u2 + wB * t.u0 + wC * t.u1)) & 255;
           int v = ((int)(wA * t.v2 + wB * t.v0 + wC * t.v1)) & 255;
           uint32_t tc = tex.at(v * 256 + u);
-          *(px + idx) = ((tc & 0x00FFFFFF) != 0) ? tc : t.col;
+          uint32_t c = ((tc & 0x00FFFFFF) != 0 && (tc & 0x00FFFFFF) != 0x00888888) ? tc : t.col; *(px + idx) = (idx & 1) ? c : (((c & 0xFEFEFE) >> 1) | 0xFF000000u);
         }
       }
     }
@@ -420,7 +420,7 @@ extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_GameActivity_NativeRender(
     if (gHasTitle) memcpy(px, gTitlePixels, 320 * 240 * sizeof(uint32_t));
     else for (int i = 0; i < 320 * 240; i++) *(px + i) = 0xFF120305;
   } else {
-    float spd = gRunning ? 0.14f : 0.07f;
+    bool mv = (gJoyDir == 1 || gJoyDir == 2); gAnimT += mv ? 0.25f : 0.06f; float bob = sinf(gAnimT) * (mv ? 0.045f : 0.015f); float spd = gRunning ? 0.14f : 0.07f;
     if (gJoyDir == 3) gPAngle -= 0.07f; if (gJoyDir == 4) gPAngle += 0.07f;
     if (gJoyDir == 1) { gPX += sinf(gPAngle) * spd; gPZ += cosf(gPAngle) * spd; }
     if (gJoyDir == 2) { gPX -= sinf(gPAngle) * spd * 0.6f; gPZ -= cosf(gPAngle) * spd * 0.6f; }
@@ -446,7 +446,7 @@ extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_GameActivity_NativeRender(
       drawBox3D(px, gZX, 0.75f + zyOff, gZZ, 0.28f, 0.75f, camX, camY, camZ, gPX, 0.8f, gPZ, 0xFF4F6D4A);
     }
     if (!gPlayerTris.empty()) {
-      for (const auto& t : gPlayerTris) drawTexturedTri(px, t, gPX, 0.0f, gPZ, gPAngle, camX, camY, camZ, gPX, 0.9f, gPZ, gPlayerTex);
+      for (const auto& t : gPlayerTris) drawTexturedTri(px, t, gPX, bob, gPZ, gPAngle, camX, camY, camZ, gPX, 0.9f, gPZ, gPlayerTex);
     } else {
       uint32_t suit = (gChar == 0) ? 0xFF2B6CB0 : 0xFFC53030;
       drawBox3D(px, gPX, 0.85f, gPZ, 0.28f, 0.75f, camX, camY, camZ, gPX, 0.8f, gPZ, suit);
@@ -456,6 +456,16 @@ extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_GameActivity_NativeRender(
       float gx = gPX + sinf(gPAngle) * 0.65f, gz = gPZ + cosf(gPAngle) * 0.65f;
       drawBox3D(px, gx, 1.05f, gz, 0.14f, 0.14f, camX, camY, camZ, gPX, 0.8f, gPZ, 0xFFFFE040);
     }
+
+    int rx0 = 14, ry0 = 36, rw = 52, rh = 52;
+    for (int ry = ry0; ry < ry0 + rh; ry++) for (int rx = rx0; rx < rx0 + rw; rx++)
+      *(px + ry * 320 + rx) = (rx == rx0 || rx == rx0 + rw - 1 || ry == ry0 || ry == ry0 + rh - 1) ? 0xFFE53E3E : 0xCC0D1117;
+    int pmx = rx0 + 26 + (int)(gPX * 4.0f), pmy = ry0 + 26 - (int)(gPZ * 4.0f);
+    for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++)
+      if (pmx+dx > rx0 && pmx+dx < rx0+rw-1 && pmy+dy > ry0 && pmy+dy < ry0+rh-1) *(px + (pmy+dy)*320 + pmx+dx) = 0xFF48BB78;
+    int zmx = rx0 + 26 + (int)(gZX * 4.0f), zmy = ry0 + 26 - (int)(gZZ * 4.0f);
+    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
+      if (zmx+dx > rx0 && zmx+dx < rx0+rw-1 && zmy+dy > ry0 && zmy+dy < ry0+rh-1) *(px + (zmy+dy)*320 + zmx+dx) = 0xFFF56565;
   }
   env->ReleaseIntArrayElements(buf, px, 0);
 }
