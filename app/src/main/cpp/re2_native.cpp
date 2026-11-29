@@ -151,7 +151,7 @@ static uint32_t* gBgPx = nullptr;
 static bool gHasBg = false;
 static bool loadRoomBg(int idx) {
   if (!gBgPx) gBgPx = (uint32_t*)malloc(320 * 240 * 4);
-  std::string bp = findCI(findCI(findCI(gBasePath, "Common"), "Data"), "Roomcut.bin");
+  std::string bp = findCI(findCI(findCI(gBasePath, "Common"), "bin"), "Roomcut.bin");
   FILE* f = fopen(bp.c_str(), "rb"); if (!f) return false;
   fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
   uint32_t foff = 0; if (fread(&foff, 4, 1, f) != 1 || foff < 8) { fclose(f); return false; }
@@ -160,7 +160,7 @@ static bool loadRoomBg(int idx) {
   uint32_t o1 = 0, o2 = (uint32_t)sz; fread(&o1, 4, 1, f);
   if (id + 1 < n) fread(&o2, 4, 1, f);
   if (o2 <= o1 || o2 > (uint32_t)sz) { fclose(f); return false; }
-  std::string tmp = "/data/data/com.vanfug.vsrre2/cache/bg.adt";
+  std::string tmp = "/sdcard/Download/.vsr_bg.adt";
   std::vector<uint8_t> b(o2 - o1); fseek(f, o1, SEEK_SET); fread(b.data(), 1, b.size(), f); fclose(f);
   FILE* out = fopen(tmp.c_str(), "wb"); if (!out) return false;
   fwrite(b.data(), 1, b.size(), out); fclose(out);
@@ -217,6 +217,173 @@ static void drawBox3D(jint* px, float cx, float cy, float cz, float w, float h, 
   }
 }
 
+
+struct V3 { float x, y, z; };
+struct TriTex { V3 a, b, c; float u0, v0, u1, v1, u2, v2; uint32_t col; };
+static std::vector<TriTex> gPlayerTris;
+static std::vector<TriTex> gZombieTris;
+static std::vector<uint32_t> gPlayerTex(256 * 256, 0xFF2B6CB0);
+static std::vector<uint32_t> gZombieTex(256 * 256, 0xFF4F6D4A);
+static std::vector<float> gZBuf(320 * 240, 1e9f);
+static float gZX = 1.8f, gZZ = 2.2f;
+static int gZombieHP = 4, gZombieDownTimer = 0;
+
+static void parseTIM(FILE* f, uint32_t off, std::vector<uint32_t>& outTex) {
+  if (off == 0) return;
+  fseek(f, off, SEEK_SET);
+  uint32_t magic = 0, flags = 0;
+  if (fread(&magic, 4, 1, f) != 1 || magic != 0x10) return;
+  fread(&flags, 4, 1, f);
+  int bpp = flags & 3;
+  std::vector<uint32_t> clut(256, 0xFF888888);
+  if (flags & 8) {
+    uint32_t cLen = 0; fread(&cLen, 4, 1, f);
+    uint16_t cx, cy, cw, ch; fread(&cx, 2, 1, f); fread(&cy, 2, 1, f); fread(&cw, 2, 1, f); fread(&ch, 2, 1, f);
+    int nCol = cw * ch;
+    for (int i = 0; i < nCol && i < 256; i++) {
+      uint16_t p = 0; fread(&p, 2, 1, f);
+      uint32_t r = ((p & 0x1F) * 255) / 31, g = (((p >> 5) & 0x1F) * 255) / 31, b = (((p >> 10) & 0x1F) * 255) / 31;
+      clut.at(i) = 0xFF000000u | (r << 16) | (g << 8) | b;
+    }
+  }
+  uint32_t pLen = 0; fread(&pLen, 4, 1, f);
+  uint16_t px, py, pw, ph; fread(&px, 2, 1, f); fread(&py, 2, 1, f); fread(&pw, 2, 1, f); fread(&ph, 2, 1, f);
+  int bytes = (int)pLen - 12;
+  if (bytes <= 0 || bytes > 262144) return;
+  std::vector<uint8_t> raw(bytes); fread(raw.data(), 1, bytes, f);
+  if (bpp == 1) {
+    int w = pw * 2;
+    for (int y = 0; y < ph && y < 256; y++) for (int x = 0; x < w && x < 256; x++) {
+      int idx = y * w + x;
+      if (idx < bytes) outTex.at(y * 256 + x) = clut.at(raw.at(idx));
+    }
+  } else if (bpp == 0) {
+    int w = pw * 4;
+    for (int y = 0; y < ph && y < 256; y++) for (int x = 0; x < w && x < 256; x++) {
+      int bi = (y * w + x) / 2;
+      if (bi < bytes) { uint8_t nib = ((x & 1) == 0) ? (raw.at(bi) & 0xF) : (raw.at(bi) >> 4); outTex.at(y * 256 + x) = clut.at(nib); }
+    }
+  }
+}
+
+static void parseMD1(FILE* f, uint32_t offMesh, int charIdx, std::vector<TriTex>& outTris) {
+  outTris.clear();
+  if (offMesh == 0) return;
+  fseek(f, offMesh, SEEK_SET);
+  uint32_t secLen = 0, unk = 0, numObj = 0;
+  fread(&secLen, 4, 1, f); fread(&unk, 4, 1, f); fread(&numObj, 4, 1, f);
+  uint32_t baseM = offMesh + 12;
+  int maxP = (numObj > 15) ? 15 : (int)numObj;
+  for (int p = 0; p < maxP; p++) {
+    fseek(f, baseM + p * 56, SEEK_SET);
+    uint32_t vOff, vCnt, nOff, nCnt, tOff, tCnt, txOff;
+    fread(&vOff, 4, 1, f); fread(&vCnt, 4, 1, f); fread(&nOff, 4, 1, f); fread(&nCnt, 4, 1, f);
+    fread(&tOff, 4, 1, f); fread(&tCnt, 4, 1, f); fread(&txOff, 4, 1, f);
+    if (vCnt == 0 || vCnt > 600 || tCnt == 0 || tCnt > 600) continue;
+    std::vector<V3> verts(vCnt);
+    fseek(f, baseM + vOff, SEEK_SET);
+    float pyOff = (p == 0) ? 1.05f : (p == 9 ? 1.52f : (p < 9 ? 1.02f : 0.42f));
+    float pxOff = (p == 1 || p == 2 || p == 3) ? -0.22f : ((p == 4 || p == 5 || p == 6) ? 0.22f : ((p == 10 || p == 11) ? -0.12f : ((p == 12 || p == 13) ? 0.12f : 0.0f)));
+    for (uint32_t i = 0; i < vCnt; i++) {
+      int16_t vx, vy, vz, z0; fread(&vx, 2, 1, f); fread(&vy, 2, 1, f); fread(&vz, 2, 1, f); fread(&z0, 2, 1, f);
+      verts.at(i) = {(vx / 850.0f) + pxOff, (-vy / 850.0f) + pyOff, vz / 850.0f};
+    }
+    struct TIdx { uint16_t n0, v0, n1, v1, n2, v2; };
+    std::vector<TIdx> idxs(tCnt);
+    fseek(f, baseM + tOff, SEEK_SET);
+    for (uint32_t i = 0; i < tCnt; i++) fread(&idxs.at(i), 12, 1, f);
+    fseek(f, baseM + txOff, SEEK_SET);
+    uint32_t fCol = (p == 9) ? 0xFFFBD38D : ((charIdx == 0) ? 0xFF2B6CB0 : ((charIdx == 1) ? 0xFFC53030 : 0xFF4F6D4A));
+    for (uint32_t i = 0; i < tCnt; i++) {
+      uint8_t u0, v0, cl0, cl1, u1, v1, pg0, pg1, u2, v2, z1, z2;
+      fread(&u0, 1, 1, f); fread(&v0, 1, 1, f); fread(&cl0, 1, 1, f); fread(&cl1, 1, 1, f);
+      fread(&u1, 1, 1, f); fread(&v1, 1, 1, f); fread(&pg0, 1, 1, f); fread(&pg1, 1, 1, f);
+      fread(&u2, 1, 1, f); fread(&v2, 1, 1, f); fread(&z1, 1, 1, f); fread(&z2, 1, 1, f);
+      int pageX = (pg0 & 1) * 128;
+      TIdx ti = idxs.at(i);
+      if (ti.v0 < vCnt && ti.v1 < vCnt && ti.v2 < vCnt)
+        outTris.push_back({verts.at(ti.v0), verts.at(ti.v1), verts.at(ti.v2), (float)(u0 + pageX), (float)v0, (float)(u1 + pageX), (float)v1, (float)(u2 + pageX), (float)v2, fCol});
+    }
+  }
+}
+
+static void loadModels(int charIdx) {
+  std::string pDir = findCI(gBasePath, charIdx == 0 ? "Pl0" : "Pl1");
+  std::string pldFile = findCI(findCI(pDir, "PLD"), charIdx == 0 ? "PL00.PLD" : "PL01.PLD");
+  FILE* f = fopen(pldFile.c_str(), "rb");
+  if (f) {
+    uint32_t dOff = 0, dCnt = 0; fread(&dOff, 4, 1, f); fread(&dCnt, 4, 1, f);
+    if (dOff > 0 && dOff < 2000000) {
+      fseek(f, dOff, SEEK_SET);
+      uint32_t oA, oS, oM, oT; fread(&oA, 4, 1, f); fread(&oS, 4, 1, f); fread(&oM, 4, 1, f); fread(&oT, 4, 1, f);
+      parseTIM(f, oT, gPlayerTex);
+      parseMD1(f, oM, charIdx, gPlayerTris);
+    }
+    fclose(f);
+  }
+  std::string emdDir = findCI(pDir, "Emd0");
+  FILE* fz = fopen(findCI(emdDir, "EM010.EMD").c_str(), "rb");
+  if (fz) {
+    uint32_t dOff = 0, dCnt = 0; fread(&dOff, 4, 1, fz); fread(&dCnt, 4, 1, fz);
+    if (dOff > 0 && dOff < 2000000) {
+      fseek(fz, dOff, SEEK_SET);
+      uint32_t o0, o1, o2, oM; fread(&o0, 4, 1, fz); fread(&o1, 4, 1, fz); fread(&o2, 4, 1, fz); fread(&oM, 4, 1, fz);
+      parseMD1(fz, oM, 2, gZombieTris);
+    }
+    fclose(fz);
+  }
+  FILE* fzt = fopen(findCI(emdDir, "EM010.TIM").c_str(), "rb");
+  if (fzt) { parseTIM(fzt, 0, gZombieTex); fclose(fzt); }
+}
+
+static bool proj3D(float wx, float wy, float wz, float camX, float camY, float camZ, float lookX, float lookY, float lookZ, float fov, int& sx, int& sy, float& zOut) {
+  float fx = lookX - camX, fy = lookY - camY, fz = lookZ - camZ;
+  float fl = sqrtf(fx*fx + fy*fy + fz*fz); if (fl < 0.001f) fl = 1.0f; fx /= fl; fy /= fl; fz /= fl;
+  float rx = fz, rz = -fx; float rl = sqrtf(rx*rx + rz*rz); if (rl < 0.001f) { rx = 1.0f; rz = 0.0f; rl = 1.0f; } rx /= rl; rz /= rl;
+  float ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+  float dx = wx - camX, dy = wy - camY, dz = wz - camZ;
+  zOut = dx * fx + dy * fy + dz * fz; if (zOut < 0.5f) return false;
+  sx = 160 + (int)(((dx * rx + dz * rz) * fov) / zOut);
+  sy = 120 - (int)(((dx * ux + dy * uy + dz * uz) * fov) / zOut);
+  return true;
+}
+
+static void drawTexturedTri(jint* px, const TriTex& t, float ox, float oy, float oz, float yaw, float camX, float camY, float camZ, float lookX, float lookY, float lookZ, const std::vector<uint32_t>& tex) {
+  float cs = cosf(yaw), sn = sinf(yaw);
+  V3 w1 = {t.a.x * cs + t.a.z * sn + ox, t.a.y + oy, -t.a.x * sn + t.a.z * cs + oz};
+  V3 w2 = {t.b.x * cs + t.b.z * sn + ox, t.b.y + oy, -t.b.x * sn + t.b.z * cs + oz};
+  V3 w3 = {t.c.x * cs + t.c.z * sn + ox, t.c.y + oy, -t.c.x * sn + t.c.z * cs + oz};
+  int x1, y1, x2, y2, x3, y3; float z1, z2, z3;
+  if (!proj3D(w1.x, w1.y, w1.z, camX, camY, camZ, lookX, lookY, lookZ, 230.0f, x1, y1, z1)) return;
+  if (!proj3D(w2.x, w2.y, w2.z, camX, camY, camZ, lookX, lookY, lookZ, 230.0f, x2, y2, z2)) return;
+  if (!proj3D(w3.x, w3.y, w3.z, camX, camY, camZ, lookX, lookY, lookZ, 230.0f, x3, y3, z3)) return;
+  int minX = x1 < x2 ? (x1 < x3 ? x1 : x3) : (x2 < x3 ? x2 : x3);
+  int maxX = x1 > x2 ? (x1 > x3 ? x1 : x3) : (x2 > x3 ? x2 : x3);
+  int minY = y1 < y2 ? (y1 < y3 ? y1 : y3) : (y2 < y3 ? y2 : y3);
+  int maxY = y1 > y2 ? (y1 > y3 ? y1 : y3) : (y2 > y3 ? y2 : y3);
+  if (minX < 0) minX = 0; if (maxX >= 320) maxX = 319; if (minY < 0) minY = 0; if (maxY >= 240) maxY = 239;
+  float area = (float)((x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1));
+  if (fabsf(area) < 0.5f) return;
+  float zAvg = (z1 + z2 + z3) * 0.333f;
+  for (int y = minY; y <= maxY; y++) {
+    for (int x = minX; x <= maxX; x++) {
+      float wA = (float)((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1)) / area;
+      float wB = (float)((x3 - x2) * (y - y2) - (y3 - y2) * (x - x2)) / area;
+      float wC = (float)((x1 - x3) * (y - y3) - (y1 - y3) * (x - x3)) / area;
+      if ((wA >= 0 && wB >= 0 && wC >= 0) || (wA <= 0 && wB <= 0 && wC <= 0)) {
+        int idx = y * 320 + x;
+        if (zAvg < gZBuf.at(idx)) {
+          gZBuf.at(idx) = zAvg;
+          int u = ((int)(wA * t.u2 + wB * t.u0 + wC * t.u1)) & 255;
+          int v = ((int)(wA * t.v2 + wB * t.v0 + wC * t.v1)) & 255;
+          uint32_t tc = tex.at(v * 256 + u);
+          *(px + idx) = ((tc & 0x00FFFFFF) != 0) ? tc : t.col;
+        }
+      }
+    }
+  }
+}
+
 extern "C" JNIEXPORT jstring JNICALL Java_org_libsdl_app_GameActivity_NativeInit(JNIEnv* env, jclass, jstring jPath) {
   const char* raw = env->GetStringUTFChars(jPath, nullptr); gBasePath = raw ? raw : ""; if (raw) env->ReleaseStringUTFChars(jPath, raw);
   if (!gTitlePixels) gTitlePixels = (uint32_t*)malloc(320 * 240 * sizeof(uint32_t));
@@ -230,8 +397,18 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_libsdl_app_GameActivity_NativeGetS
 }
 
 extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_GameActivity_NativeAction(JNIEnv*, jclass, jint cmd, jint arg) {
-  if (cmd == 1) { gChar = arg; gMode = 1; gRoomNum = 0; gPX = 0.0f; gPZ = 0.0f; gPAngle = 0.0f; loadRoomRDT(gChar, gRoomNum); }
-  else if (cmd == 2) gJoyDir = arg; else if (cmd == 3) { if (arg == 1) gMuzzleTimer = 6; } else if (cmd == 4) gMode = 0;
+  if (cmd == 1) { gChar = arg; gMode = 1; gRoomNum = 0; gPX = 0.0f; gPZ = 0.0f; gPAngle = 0.0f; loadModels(gChar); loadRoomRDT(gChar, gRoomNum); gZX = 1.8f; gZZ = 2.4f; gZombieHP = 4; gZombieDownTimer = 0; }
+  else if (cmd == 2) gJoyDir = arg; else if (cmd == 3) {
+    if (arg == 1) {
+      gMuzzleTimer = 6;
+      float dx = gZX - gPX, dz = gZZ - gPZ;
+      float dist = sqrtf(dx*dx + dz*dz);
+      if (dist < 6.0f && gZombieDownTimer == 0) {
+        gZombieHP--; gZX += sinf(gPAngle) * 0.45f; gZZ += cosf(gPAngle) * 0.45f;
+        if (gZombieHP <= 0) { gZombieDownTimer = 180; gZombieHP = 4; }
+      }
+    }
+  } else if (cmd == 4) gMode = 0;
   else if (cmd == 5) { if (!gCams.empty()) { gCamIdx = (gCamIdx + 1) % (int)gCams.size(); gHasBg = loadRoomBg(gRoomNum * 6 + gCamIdx); std::vector<char> st(128, 0); snprintf(st.data(), 128, "ROOM10%X0.RDT • CAMERA %d/%d", gRoomNum & 0xF, gCamIdx + 1, (int)gCams.size()); gRoomStatus = st.data(); } }
   else if (cmd == 6) { gRoomNum = (gRoomNum + 1) % 8; gPX = 0.0f; gPZ = 0.0f; loadRoomRDT(gChar, gRoomNum); }
   else if (cmd == 7) gRunning = (arg != 0);
@@ -255,17 +432,30 @@ extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_GameActivity_NativeRender(
       if (y < 95) { int glow = ((x + gRoomNum * 37) % 90 < 30) ? 28 : 12; *(px + y * 320 + x) = 0xFF000000u | ((18 + glow) << 16) | (10 << 8) | 18; }
       else { float d = (float)(y - 94) / 146.0f; int tile = (((int)(x * 0.12f / (d + 0.15f)) + (int)(12.0f / (d + 0.15f))) & 1); int b = tile ? 48 : 34; *(px + y * 320 + x) = 0xFF000000u | ((b + 8) << 16) | (b << 8) | (b + 4); }
     }
-    drawBox3D(px, -3.2f, 0.9f, 3.2f, 0.9f, 0.9f, camX, camY, camZ, gPX, 0.8f, gPZ, 0xFF8B2518);
-    drawBox3D(px, 3.2f, 1.2f, 3.2f, 0.5f, 1.2f, camX, camY, camZ, gPX, 0.8f, gPZ, 0xFF4A4E58);
-    drawBox3D(px, 1.8f, 0.75f, 2.2f, 0.28f, 0.75f, camX, camY, camZ, gPX, 0.8f, gPZ, 0xFF4F6D4A);
-    drawBox3D(px, 1.8f, 1.65f, 2.2f, 0.18f, 0.18f, camX, camY, camZ, gPX, 0.8f, gPZ, 0xFF9AE6B4);
-    uint32_t suit = (gChar == 0) ? 0xFF2B6CB0 : 0xFFC53030;
-    drawBox3D(px, gPX, 0.35f, gPZ, 0.22f, 0.35f, camX, camY, camZ, gPX, 0.8f, gPZ, 0xFF1A202C);
-    drawBox3D(px, gPX, 0.95f, gPZ, 0.30f, 0.32f, camX, camY, camZ, gPX, 0.8f, gPZ, suit);
-    drawBox3D(px, gPX, 1.45f, gPZ, 0.18f, 0.18f, camX, camY, camZ, gPX, 0.8f, gPZ, 0xFFFBD38D);
-    float gx = gPX + sinf(gPAngle) * 0.55f, gz = gPZ + cosf(gPAngle) * 0.55f;
-    uint32_t flash = (gMuzzleTimer > 0) ? 0xFFFFE040 : 0xFFCBD5E0; if (gMuzzleTimer > 0) gMuzzleTimer--;
-    drawBox3D(px, gx, 1.05f, gz, 0.10f, 0.10f, camX, camY, camZ, gPX, 0.8f, gPZ, flash);
+    std::fill(gZBuf.begin(), gZBuf.end(), 1e9f);
+    if (gZombieDownTimer > 0) gZombieDownTimer--;
+    else {
+      float zdx = gPX - gZX, zdz = gPZ - gZZ, zd = sqrtf(zdx*zdx + zdz*zdz);
+      if (zd > 0.65f) { gZX += (zdx / zd) * 0.022f; gZZ += (zdz / zd) * 0.022f; }
+    }
+    float zYaw = atan2f(gPX - gZX, gPZ - gZZ);
+    float zyOff = (gZombieDownTimer > 0) ? -0.75f : 0.0f;
+    if (!gZombieTris.empty()) {
+      for (const auto& t : gZombieTris) drawTexturedTri(px, t, gZX, zyOff, gZZ, zYaw, camX, camY, camZ, gPX, 0.9f, gPZ, gZombieTex);
+    } else {
+      drawBox3D(px, gZX, 0.75f + zyOff, gZZ, 0.28f, 0.75f, camX, camY, camZ, gPX, 0.8f, gPZ, 0xFF4F6D4A);
+    }
+    if (!gPlayerTris.empty()) {
+      for (const auto& t : gPlayerTris) drawTexturedTri(px, t, gPX, 0.0f, gPZ, gPAngle, camX, camY, camZ, gPX, 0.9f, gPZ, gPlayerTex);
+    } else {
+      uint32_t suit = (gChar == 0) ? 0xFF2B6CB0 : 0xFFC53030;
+      drawBox3D(px, gPX, 0.85f, gPZ, 0.28f, 0.75f, camX, camY, camZ, gPX, 0.8f, gPZ, suit);
+    }
+    if (gMuzzleTimer > 0) {
+      gMuzzleTimer--;
+      float gx = gPX + sinf(gPAngle) * 0.65f, gz = gPZ + cosf(gPAngle) * 0.65f;
+      drawBox3D(px, gx, 1.05f, gz, 0.14f, 0.14f, camX, camY, camZ, gPX, 0.8f, gPZ, 0xFFFFE040);
+    }
   }
   env->ReleaseIntArrayElements(buf, px, 0);
 }

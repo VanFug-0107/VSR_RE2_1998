@@ -19,6 +19,24 @@ public class GameActivity extends Activity {
   public static native void NativeAction(int cmd, int arg);
   public static native void NativeRender(int... pixels);
 
+  private MediaPlayer sfxPlayer;
+  private void playGunshot() {
+    try {
+      if (sfxPlayer != null) { sfxPlayer.stop(); sfxPlayer.release(); sfxPlayer = null; }
+      File src = new File(gameDataPath, "Common/Sound/ARMS/WEAPON01.SAP");
+      if (!src.exists()) src = new File(gameDataPath, "COMMON/SOUND/ARMS/WEAPON01.SAP");
+      if (!src.exists()) return;
+      File out = new File(getCacheDir(), "shot.wav");
+      try (FileInputStream fis = new FileInputStream(src); FileOutputStream fos = new FileOutputStream(out)) {
+        ByteBuffer hdr = ByteBuffer.allocate(32); int n = fis.read(hdr.array()), skip = 0;
+        for (int i = 0; i < n - 3; i++) if (hdr.get(i) == 'R' && hdr.get(i + 1) == 'I' && hdr.get(i + 2) == 'F' && hdr.get(i + 3) == 'F') { skip = i; break; }
+        fos.write(hdr.array(), skip, n - skip);
+        ByteBuffer buf = ByteBuffer.allocate(4096); int r;
+        while ((r = fis.read(buf.array())) != -1) fos.write(buf.array(), 0, r);
+      }
+      sfxPlayer = new MediaPlayer(); sfxPlayer.setDataSource(out.getAbsolutePath()); sfxPlayer.prepare(); sfxPlayer.start();
+    } catch (Exception ignored) {}
+  }
   private MediaPlayer bgmPlayer;
   private String gameDataPath;
 
@@ -103,7 +121,7 @@ public class GameActivity extends Activity {
   private void addActBtn(FrameLayout p, String s, int right, int bot, int w, int h, int col, int cmd) {
     Button b = new Button(this); b.setText(s); b.setTextColor(Color.WHITE); b.setTypeface(Typeface.DEFAULT_BOLD); b.setBackgroundColor(col);
     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h, Gravity.BOTTOM | Gravity.END); lp.setMargins(0, 0, right, bot); b.setLayoutParams(lp);
-    b.setOnTouchListener((v, e) -> { NativeAction(cmd, e.getActionMasked() == MotionEvent.ACTION_DOWN ? 1 : 0); return true; });
+    b.setOnTouchListener((v, e) -> { int d = e.getActionMasked() == MotionEvent.ACTION_DOWN ? 1 : 0; NativeAction(cmd, d); if (cmd == 3 && d == 1) playGunshot(); return true; });
     p.addView(b);
   }
   private void startMode(int c) { NativeAction(1, c); menuOverlay.setVisibility(View.GONE); hudOverlay.setVisibility(View.VISIBLE); playOriginalBGM("MAIN02.SAP"); }
