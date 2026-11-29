@@ -120,7 +120,7 @@ static void loadRoomRDT(int charIdx, int roomIdx) {
   gCamIdx = 0;
 }
 
-static void drawBox3D(uint32_t* px, float cx, float cy, float cz, float w, float h, float camX, float camY, float camZ, float lookX, float lookY, float lookZ, uint32_t col) {
+static void drawBox3D(jint* px, float cx, float cy, float cz, float w, float h, float camX, float camY, float camZ, float lookX, float lookY, float lookZ, uint32_t col) {
   float fx = lookX - camX, fy = lookY - camY, fz = lookZ - camZ;
   float fl = sqrtf(fx*fx + fy*fy + fz*fz); if (fl < 0.001f) fl = 1.0f; fx /= fl; fy /= fl; fz /= fl;
   float rx = fz, rz = -fx; float rl = sqrtf(rx*rx + rz*rz); if (rl < 0.001f) { rx = 1.0f; rz = 0.0f; rl = 1.0f; } rx /= rl; rz /= rl;
