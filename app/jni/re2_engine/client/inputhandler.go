@@ -44,7 +44,7 @@ func (h *InputHandler) snapshotKeyState() {
     h.activeActionsLast = h.actionActions
 }
 
-func (h *InputHandler) processTouch(x, y float32, down bool) {
+func (h *InputHandler) ProcessTouch(x, y float32, down bool) {
     if x < 0.45 {
         if !down {
             h.actionActions[PLAYER_FORWARD] = false

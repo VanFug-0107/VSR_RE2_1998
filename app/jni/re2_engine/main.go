@@ -37,7 +37,6 @@ return
 writeLog("2. Files OK! Init OpenGL...")
 gRender = render.InitRenderer(int(width), int(height))
 gGame = game.NewGame(1, 0, 0)
-gGame.Player = game.NewPlayer(gGame.DebugLocations[game.RoomMapKey{StageId: gGame.StageId, RoomId: gGame.RoomId}], 180)
 gState = state.NewGameStateManager()
 
 mainGameStateInput, err := state.NewMainGameStateInput(gRender, gGame)
