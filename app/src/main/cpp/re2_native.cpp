@@ -13,7 +13,7 @@ static int countItems(const std::string& path) {
     int count = 0;
     struct dirent* e;
     while ((e = readdir(d)) != nullptr) {
-        if (e->d_name != '.') count++;
+        if (e->d_name[0] != '.') count++;
     }
     closedir(d);
     return count;
@@ -37,7 +37,7 @@ Java_org_libsdl_app_GameActivity_NativeInit(JNIEnv* env, jclass clazz, jstring j
     int p0 = countCaseInsensitive(base, "Pl0", "PL0", "pl0");
     int p1 = countCaseInsensitive(base, "Pl1", "PL1", "pl1");
 
-    char msg;
+    char msg[512];
     snprintf(msg, sizeof(msg),
         "VSR_RE2_1998 v0.3.5 NATIVE ENGINE\nPath: %s\nLoaded: Common=%d | Pl0=%d | Pl1=%d",
         base.c_str(), c, p0, p1);
