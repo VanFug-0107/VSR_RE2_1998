@@ -513,7 +513,12 @@ static void drawSmoothTri(jint* px, const TriTex& t, float ox, float oy, float o
           int u = ((int)(wA * t.u0 + wB * t.u1 + wC * t.u2)) & 255;
           int v = ((int)(wA * t.v0 + wB * t.v1 + wC * t.v2)) & 255;
           uint32_t tc = pal.at(rawIdx.at(v * 256 + u));
-          *(px + idx) = ((tc & 0xFF000000u) != 0 && (tc & 0x00FFFFFFu) != 0x00888888u) ? tc : t.fallbackCol;
+          uint32_t baseC = ((tc & 0xFF000000u) != 0 && (tc & 0x00FFFFFFu) != 0x00888888u) ? tc : t.fallbackCol;
+          int lit = (area > 0) ? 255 : 215;
+          uint32_t r = (((baseC >> 16) & 0xFF) * lit) >> 8;
+          uint32_t g = (((baseC >> 8) & 0xFF) * lit) >> 8;
+          uint32_t b = ((baseC & 0xFF) * lit) >> 8;
+          *(px + idx) = 0xFF000000u | (r << 16) | (g << 8) | b;
         }
       }
     }
