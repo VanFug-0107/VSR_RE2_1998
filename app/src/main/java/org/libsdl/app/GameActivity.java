@@ -72,6 +72,9 @@ public class GameActivity extends Activity {
       String st = NativeGetStatus(); c.drawText(st, 20, 38, paint); if (actRef != null) { boolean showAct = st.contains("TAP ACT") || st.contains("INVENTORY"); actRef.setVisibility(showAct ? View.VISIBLE : View.GONE); } int sfx = NativeAction(14, 0);
       if (sfx == 6) playSFX("Common/Sound/CORE", "CORE11.SAP");
       else if (sfx == 7) playSFX("Common/Sound/CORE", "CORE15.SAP");
+      int sfx = NativeAction(14, 0);
+      if (sfx == 6) playSFX("Common/Sound/CORE", "CORE11.SAP");
+      else if (sfx == 7) playSFX("Common/Sound/CORE", "CORE15.SAP");
       postInvalidateDelayed(16);
     }
   }
@@ -140,6 +143,16 @@ public class GameActivity extends Activity {
     b.setShadowLayer(4, 1, 1, Color.BLACK); b.setBackgroundColor(Color.TRANSPARENT);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(260, 54); lp.setMargins(6, 0, 6, 0); b.setLayoutParams(lp); return b;
   }
+  private Button makeClassicMenuBtn(String t) {
+    Button b = new Button(this); b.setText(t); b.setTextColor(Color.WHITE); b.setTextSize(17); b.setTypeface(Typeface.SERIF, Typeface.BOLD);
+    b.setShadowLayer(6, 2, 2, Color.BLACK); b.setBackgroundColor(Color.TRANSPARENT);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(480, 62); lp.setMargins(0, 0, 0, 0); b.setLayoutParams(lp); return b;
+  }
+  private Button makeClassicOptBtn(String t) {
+    Button b = new Button(this); b.setText(t); b.setTextColor(Color.LTGRAY); b.setTextSize(12); b.setTypeface(Typeface.SERIF);
+    b.setShadowLayer(4, 1, 1, Color.BLACK); b.setBackgroundColor(Color.TRANSPARENT);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(260, 54); lp.setMargins(6, 0, 6, 0); b.setLayoutParams(lp); return b;
+  }
   private Button makeSmallBtn(String t) { Button b = new Button(this); b.setText(t); b.setTextColor(Color.WHITE); b.setTextSize(12); b.setBackgroundColor(Color.argb(190, 40, 20, 25)); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(210, 68); lp.setMargins(6, 4, 6, 4); b.setLayoutParams(lp); return b; }
   private Button makeBtn(String t) {
     Button b = new Button(this); b.setText(t); b.setTextColor(Color.WHITE); b.setTypeface(Typeface.DEFAULT_BOLD);
@@ -158,7 +171,7 @@ public class GameActivity extends Activity {
     b.setOnTouchListener((v, e) -> {
       int d = e.getActionMasked() == MotionEvent.ACTION_DOWN ? 1 : 0; int res = NativeAction(cmd, d);
       if (res == 1) playSFX("Common/Sound/ARMS", "WEAPON01.SAP"); else if (res == 2) playSFX("Common/Sound/ARMS", "WEAPON02.SAP");
-      else if (res == 3) playSFX("Common/Sound/DOOR", "DOOR00.SAP"); else if (res == 4) playOriginalBGM("MAIN14.SAP"); else if (res == 5) playSFX("Common/Sound/CORE", "CORE01.SAP"); else if (res == 6) playSFX("Common/Sound/CORE", "CORE11.SAP");
+      else if (res == 3) playSFX("Common/Sound/DOOR", "DOOR00.SAP"); else if (res == 4) playOriginalBGM("MAIN14.SAP"); else if (res == 5) playSFX("Common/Sound/CORE", "CORE01.SAP"); else if (res == 6) playSFX("Common/Sound/CORE", "CORE11.SAP"); else if (res == 6) playSFX("Common/Sound/CORE", "CORE11.SAP");
       return true;
     }); p.addView(b); return b;
   }
