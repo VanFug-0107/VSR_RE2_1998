@@ -31,7 +31,7 @@ static std::vector<WorldItem> gRoomItems;
 static std::vector<int> gInvId(8, 0);
 static std::vector<int> gInvQty(8, 0);
 static int gEquippedSlot = 0, gInvCursor = 0;
-static int gPlayerHP = 100, gKills = 0, gEndTimer = 0;
+static int gPlayerHP = 100, gKills = 0, gEndTimer = 0, gPendingSfx = 0;
 static uint32_t gPlayFrames = 0;
 static std::string gNoticeMsg = "";
 static int gNoticeTimer = 0;
@@ -243,8 +243,8 @@ static bool loadRoomBg(int idx) {
 struct V3 { float x, y, z; };
 struct TriTex { V3 a, b, c; float u0, v0, u1, v1, u2, v2; int partId; int clutId; uint32_t fallbackCol; };
 static std::vector<TriTex> gPlayerTris, gZombieTris;
-static std::vector<std::vector<uint32_t>> gPlayerCluts(4, std::vector<uint32_t>(256, 0xFF888888));
-static std::vector<std::vector<uint32_t>> gZombieCluts(4, std::vector<uint32_t>(256, 0xFF557755));
+static std::vector<std::vector<uint32_t>> gPlayerCluts(16, std::vector<uint32_t>(256, 0xFF888888));
+static std::vector<std::vector<uint32_t>> gZombieCluts(16, std::vector<uint32_t>(256, 0xFF557755));
 static std::vector<uint8_t> gPlayerRawIdx(256 * 256, 0), gZombieRawIdx(256 * 256, 0);
 static std::vector<float> gZBuf(320 * 240, 1e9f);
 
@@ -258,7 +258,7 @@ static void parseTIMCluts(FILE* f, uint32_t off, std::vector<std::vector<uint32_
   if (flags & 8) {
     uint32_t cLen = 0; fread(&cLen, 4, 1, f);
     uint16_t cx, cy, cw, ch; fread(&cx, 2, 1, f); fread(&cy, 2, 1, f); fread(&cw, 2, 1, f); fread(&ch, 2, 1, f);
-    for (int row = 0; row < ch && row < 4; row++) {
+    for (int row = 0; row < ch && row < 16; row++) {
       for (int col = 0; col < cw && col < 256; col++) {
         uint16_t p = 0; fread(&p, 2, 1, f);
         uint32_t r = ((p & 0x1F) * 255) / 31, g = (((p >> 5) & 0x1F) * 255) / 31, b = (((p >> 10) & 0x1F) * 255) / 31;
@@ -346,7 +346,7 @@ static void parseMD1Full(FILE* f, uint32_t offMesh, uint32_t offSkel, int charId
         fread(&u0, 1, 1, f); fread(&v0, 1, 1, f); fread(&clutId, 2, 1, f);
         fread(&u1, 1, 1, f); fread(&v1, 1, 1, f); fread(&pageId, 2, 1, f);
         fread(&u2, 1, 1, f); fread(&v2, 1, 1, f); fread(&z16, 2, 1, f);
-        int pageX = (pageId & 1) * 128, clutRow = (clutId & 3);
+        int pageX = (pageId & 3) * 64, clutRow = ((clutId >> 6) & 15);
         TIdx ti = idxs.at(i);
         if (ti.v0 < tvCnt && ti.v1 < tvCnt && ti.v2 < tvCnt)
           outTris.push_back({verts.at(ti.v0), verts.at(ti.v1), verts.at(ti.v2), (float)(u0 + pageX), (float)v0, (float)(u1 + pageX), (float)v1, (float)(u2 + pageX), (float)v2, p, clutRow, fCol});
@@ -369,7 +369,7 @@ static void parseMD1Full(FILE* f, uint32_t offMesh, uint32_t offSkel, int charId
         fread(&u1, 1, 1, f); fread(&v1, 1, 1, f); fread(&pageId, 2, 1, f);
         fread(&u2, 1, 1, f); fread(&v2, 1, 1, f); fread(&z1, 2, 1, f);
         fread(&u3, 1, 1, f); fread(&v3, 1, 1, f); fread(&z2, 2, 1, f);
-        int pageX = (pageId & 1) * 128, clutRow = (clutId & 3);
+        int pageX = (pageId & 3) * 64, clutRow = ((clutId >> 6) & 15);
         QIdx qi = qidxs.at(i);
         if (qi.v0 < qvCnt && qi.v1 < qvCnt && qi.v2 < qvCnt && qi.v3 < qvCnt) {
           outTris.push_back({qverts.at(qi.v0), qverts.at(qi.v1), qverts.at(qi.v2), (float)(u0 + pageX), (float)v0, (float)(u1 + pageX), (float)v1, (float)(u2 + pageX), (float)v2, p, clutRow, fCol});
@@ -399,8 +399,10 @@ static void loadModels(int charIdx) {
     uint32_t dOff = 0, dCnt = 0; fread(&dOff, 4, 1, fz); fread(&dCnt, 4, 1, fz);
     if (dOff > 0 && dOff < 2000000) {
       fseek(fz, dOff, SEEK_SET);
-      uint32_t o0, oS, o2, oM; fread(&o0, 4, 1, fz); fread(&oS, 4, 1, fz); fread(&o2, 4, 1, fz); fread(&oM, 4, 1, fz);
-      parseMD1Full(fz, oM, oS, 2, gZombieTris);
+      uint32_t oUnk, oA1, oS1, oA2, oS2, oA3, oS3, oM;
+      fread(&oUnk, 4, 1, fz); fread(&oA1, 4, 1, fz); fread(&oS1, 4, 1, fz); fread(&oA2, 4, 1, fz);
+      fread(&oS2, 4, 1, fz); fread(&oA3, 4, 1, fz); fread(&oS3, 4, 1, fz); fread(&oM, 4, 1, fz);
+      parseMD1Full(fz, oM, oS1, 2, gZombieTris);
     }
     fclose(fz);
   }
@@ -519,7 +521,7 @@ static void drawSmoothTri(jint* px, const TriTex& t, float ox, float oy, float o
   float area = (float)((x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1));
   if (fabsf(area) < 0.5f) return;
   float zAvg = (z1 + z2 + z3) * 0.333f;
-  const std::vector<uint32_t>& pal = cluts.at(t.clutId & 3);
+  const std::vector<uint32_t>& pal = cluts.at(t.clutId & 15);
   for (int y = minY; y <= maxY; y++) {
     for (int x = minX; x <= maxX; x++) {
       float wA = (float)((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1)) / area;
@@ -572,6 +574,45 @@ static const char* itemName(int id) {
   if (id == 7) return "RPD SPADE KEY"; if (id == 8) return "INK RIBBON"; if (id == 9) return "RED HERB"; if (id == 10) return "MIXED HERB (G+R)"; return "EMPTY";
 }
 
+
+static std::vector<uint32_t> gPortLeon(64 * 80, 0), gPortClaire(64 * 80, 0), gItemBoxTex(256 * 256, 0);
+static bool gHasPorts = false, gHasItemBox = false;
+
+static bool loadTimRgba(const std::string& path, std::vector<uint32_t>& out, int& outW, int& outH) {
+  FILE* f = fopen(path.c_str(), "rb"); if (!f) return false;
+  uint32_t magic = 0, flags = 0;
+  if (fread(&magic, 4, 1, f) != 1 || magic != 0x10) { fclose(f); return false; }
+  fread(&flags, 4, 1, f); int bpp = flags & 3;
+  std::vector<uint32_t> clut(256, 0xFF888888);
+  if (flags & 8) {
+    uint32_t cLen = 0; fread(&cLen, 4, 1, f);
+    uint16_t cx, cy, cw, ch; fread(&cx, 2, 1, f); fread(&cy, 2, 1, f); fread(&cw, 2, 1, f); fread(&ch, 2, 1, f);
+    for (int i = 0; i < cw * ch && i < 256; i++) {
+      uint16_t p = 0; fread(&p, 2, 1, f);
+      clut.at(i) = (p == 0) ? 0x00000000u : (0xFF000000u | ((((p & 0x1F)*255)/31) << 16) | (((((p>>5)&0x1F)*255)/31) << 8) | ((((p>>10)&0x1F)*255)/31));
+    }
+    long sk = (long)cLen - 12 - (cw * ch * 2); if (sk > 0) fseek(f, sk, SEEK_CUR);
+  }
+  uint32_t pLen = 0; fread(&pLen, 4, 1, f);
+  uint16_t px, py, pw, ph; fread(&px, 2, 1, f); fread(&py, 2, 1, f); fread(&pw, 2, 1, f); fread(&ph, 2, 1, f);
+  int bytes = (int)pLen - 12; if (bytes <= 0 || bytes > 524288) { fclose(f); return false; }
+  std::vector<uint8_t> raw(bytes); fread(raw.data(), 1, bytes, f); fclose(f);
+  outW = (bpp == 1) ? pw * 2 : (bpp == 0 ? pw * 4 : pw); outH = ph;
+  out.assign(outW * outH, 0);
+  for (int y = 0; y < outH; y++) for (int x = 0; x < outW; x++) {
+    if (bpp == 1 && y * outW + x < bytes) out.at(y * outW + x) = clut.at(raw.at(y * outW + x));
+    else if (bpp == 0 && (y * outW + x) / 2 < bytes) {
+      uint8_t b = raw.at((y * outW + x) / 2);
+      out.at(y * outW + x) = clut.at(((x & 1) == 0) ? (b & 15) : (b >> 4));
+    } else if (bpp == 2 && (y * outW + x) * 2 + 1 < bytes) {
+      uint16_t p = *(uint16_t*)(raw.data() + (y * outW + x) * 2);
+      out.at(y * outW + x) = (p == 0) ? 0x00000000u : (0xFF000000u | ((((p & 0x1F)*255)/31) << 16) | (((((p>>5)&0x1F)*255)/31) << 8) | ((((p>>10)&0x1F)*255)/31));
+    }
+  }
+  return true;
+}
+static int gPortW = 64, gPortH = 80, gIbW = 256, gIbH = 256;
+
 static void drawRadarAndUI(jint* px) {
   int rx0 = 12, ry0 = 36, rw = 54, rh = 54;
   for (int y = ry0; y < ry0 + rh; y++) for (int x = rx0; x < rx0 + rw; x++) {
@@ -592,29 +633,41 @@ static void drawRadarAndUI(jint* px) {
       if (zmx+dx > rx0 && zmx+dx < rx0+rw-1 && zmy+dy > ry0 && zmy+dy < ry0+rh-1) *(px + (zmy+dy)*320 + zmx+dx) = 0xFFF56565;
   }
   if (gShowInv) {
-    if (gHasInvBg && gInvBgPixels) {
-      for (int y = 20; y < 220; y++) for (int x = 16; x < 304; x++) *(px + y * 320 + x) = *(gInvBgPixels + y * 320 + x);
-    } else {
-      for (int y = 24; y < 216; y++) for (int x = 20; x < 300; x++) {
-        bool border = (x < 22 || x >= 298 || y < 26 || y >= 214);
-        *(px + y * 320 + x) = border ? 0xFFE53E3E : 0xF20B101B;
+    for (int y = 22; y < 222; y++) for (int x = 14; x < 306; x++) {
+      bool bd = (x < 16 || x >= 304 || y < 24 || y >= 220 || y == 82 || y == 172);
+      *(px + y * 320 + x) = bd ? 0xFF718096 : 0xF50A0E17;
+    }
+    // Character Portrait from st0_pl.tim / st1_pl.tim
+    const std::vector<uint32_t>& port = (gChar == 1 && !gPortClaire.empty()) ? gPortClaire : gPortLeon;
+    if (gHasPorts && !port.empty()) {
+      for (int y = 0; y < 52 && y < gPortH; y++) for (int x = 0; x < 48 && x < gPortW; x++) {
+        uint32_t c = port.at(y * gPortW + x);
+        if ((c & 0xFF000000u) != 0) *(px + (27 + y) * 320 + (20 + x)) = c;
       }
     }
+    // ECG Health Monitor
     uint32_t ecgCol = (gPlayerHP > 60) ? 0xFF38A169 : (gPlayerHP > 25 ? 0xFFD69E2E : 0xFFE53E3E);
-    for (int y = 42; y < 64; y++) for (int x = 36; x < 146; x++) *(px + y * 320 + x) = 0xFF060A0E;
-    for (int x = 38; x < 38 + (gPlayerHP * 106) / 100; x++) {
-      int wave = (int)(sinf((x + gPlayFrames * 0.4f) * 0.35f) * 5.0f);
-      *(px + (53 + wave) * 320 + x) = ecgCol;
-      *(px + (54 + wave) * 320 + x) = ecgCol;
+    for (int y = 30; y < 74; y++) for (int x = 74; x < 176; x++) *(px + y * 320 + x) = 0xFF05080B;
+    for (int x = 76; x < 76 + (gPlayerHP * 98) / 100; x++) {
+      int wave = (int)(sinf((x + gPlayFrames * 0.45f) * 0.38f) * 7.0f);
+      *(px + (52 + wave) * 320 + x) = ecgCol; *(px + (53 + wave) * 320 + x) = ecgCol;
     }
+    // 8 Inventory Slots with original item icons from itembox.tim
     for (int s = 0; s < 8; s++) {
-      int sx = 38 + (s % 4) * 62, sy = 76 + (s / 4) * 58;
+      int sx = 186 + (s % 2) * 56, sy = 30 + (s / 2) * 35;
       int idVal = gInvId.at(s);
-      for (int y = sy; y < sy + 48; y++) for (int x = sx; x < sx + 54; x++) {
-        bool sel = (s == gInvCursor);
-        bool bd = (x == sx || x == sx + 53 || y == sy || y == sy + 47);
-        uint32_t col = idVal == 0 ? 0xFF1A202C : (idVal <= 3 ? 0xFF2B6CB0 : (idVal == 7 ? 0xFFD69E2E : 0xFF2F855A));
-        *(px + y * 320 + x) = bd ? (sel ? 0xFFFFFFFF : 0xFF718096) : col;
+      for (int y = sy; y < sy + 31; y++) for (int x = sx; x < sx + 52; x++) {
+        bool sel = (s == gInvCursor), eq = (s == gEquippedSlot);
+        bool bd = (x == sx || x == sx + 51 || y == sy || y == sy + 30);
+        uint32_t bg = idVal == 0 ? 0xFF131926 : (eq ? 0xFF2B6CB0 : 0xFF1D283A);
+        *(px + y * 320 + x) = bd ? (sel ? 0xFFFFFFFF : (eq ? 0xFF63B3ED : 0xFF4A5568)) : bg;
+      }
+      if (idVal > 0 && gHasItemBox && !gItemBoxTex.empty()) {
+        int srcX = ((idVal - 1) % 4) * 40, srcY = ((idVal - 1) / 4) * 32;
+        for (int iy = 0; iy < 27 && srcY + iy < gIbH; iy++) for (int ix = 0; ix < 40 && srcX + ix < gIbW; ix++) {
+          uint32_t ic = gItemBoxTex.at((srcY + iy) * gIbW + (srcX + ix));
+          if ((ic & 0xFF000000u) != 0) *(px + (sy + 2 + iy) * 320 + (sx + 6 + ix)) = ic;
+        }
       }
     }
   }
@@ -633,13 +686,15 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_libsdl_app_GameActivity_NativeInit
     gHasTitle = decodeADT(findCI(datp, "Tit_bg.adt"), gTitlePixels);
     gHasEnd   = decodeADT(findCI(datp, "end00.adt"), gEndPixels);
     gHasClear = decodeADT(findCI(datp, "clear1.adt"), gClearPixels);
+    gHasPorts = loadTimRgba(findCI(datp, "st0_pl.tim"), gPortLeon, gPortW, gPortH); loadTimRgba(findCI(datp, "st1_pl.tim"), gPortClaire, gPortW, gPortH);
+    gHasItemBox = loadTimRgba(findCI(datp, "itembox.tim"), gItemBoxTex, gIbW, gIbH);
     gHasInvBg = decodeADT(findCI(datp, "st_bg.adt"), gInvBgPixels); if (!gHasInvBg) gHasInvBg = decodeADT(findCI(datp, "sub_bg.adt"), gInvBgPixels);
   }
-  return env->NewStringUTF("RESIDENT EVIL 2 (1998) — v6.0.0");
+  return env->NewStringUTF("RESIDENT EVIL 2 (1998) — v7.0.0");
 }
 
 extern "C" JNIEXPORT jstring JNICALL Java_org_libsdl_app_GameActivity_NativeGetStatus(JNIEnv* env, jclass) {
-  if (gMode == 0) return env->NewStringUTF("RESIDENT EVIL 2 (1998) — v6.0.0 EDITION");
+  if (gMode == 0) return env->NewStringUTF("RESIDENT EVIL 2 (1998) — v7.0.0 EDITION");
   if (gMode == 1) return env->NewStringUTF("SEPT. 29, 1998 — RACCOON CITY OUTBREAK (TAP ACT/DOOR)");
   if (gMode == 3) return env->NewStringUTF("YOU ARE DEAD — PRESS TITLE TO LOAD OR RESTART");
   if (gMode == 4) {
@@ -667,6 +722,7 @@ extern "C" JNIEXPORT jint JNICALL Java_org_libsdl_app_GameActivity_NativeAction(
   if (cmd == 10) { gScenario = (gScenario + 1) % 2; return 0; }
   if (cmd == 11) { gDifficulty = (gDifficulty + 1) % 3; return 0; }
   if (cmd == 12) { saveToSlot(arg); return 5; }
+  if (cmd == 14) { int s = gPendingSfx; gPendingSfx = 0; return s; }
   if (cmd == 13) { return loadFromSlot(arg) ? 5 : 0; }
   if (cmd == 1) {
     gChar = arg; gMode = 2; gCutsceneTimer = 0; gRoomNum = 0; gPlayerHP = 100; gKills = 0; gPlayFrames = 0; gShowInv = false;
@@ -691,7 +747,7 @@ extern "C" JNIEXPORT jint JNICALL Java_org_libsdl_app_GameActivity_NativeAction(
       float dx = e.x - gPX, dz = e.z - gPZ, dist = hypotf(dx, dz);
       float diff = fabsf(sinf(atan2f(dx, dz) - gPAngle));
       if (dist < 6.8f && diff < 0.50f) {
-        e.hp -= dmg; e.x += sinf(gPAngle) * 0.45f; e.z += cosf(gPAngle) * 0.45f;
+        e.hp -= dmg; gPendingSfx = 6; e.x += sinf(gPAngle) * 0.45f; e.z += cosf(gPAngle) * 0.45f;
         if (e.hp <= 0) {
           gKills++;
           if (gRoomNum + 1 >= (int)gAllRdtFiles.size()) { gMode = 4; gEndTimer = 240; return 4; }
@@ -780,7 +836,7 @@ extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_GameActivity_NativeRender(
       else if (!gShowInv) {
         float dx = gPX - e.x, dz = gPZ - e.z, d = hypotf(dx, dz), zs = (gRoomNum + 1 >= (int)gAllRdtFiles.size()) ? 0.032f : 0.022f;
         if (d > 0.65f) { e.x += (dx / d) * zs; e.z += (dz / d) * zs; zm = true; }
-        else if (e.hurtCd == 0) { gPlayerHP -= 15; e.hurtCd = 55; if (gPlayerHP <= 0) { gPlayerHP = 0; gMode = 3; } }
+        else if (e.hurtCd == 0) { gPlayerHP -= 15; gPendingSfx = 7; e.hurtCd = 55; if (gPlayerHP <= 0) { gPlayerHP = 0; gMode = 3; } }
       }
       float zy = e.downTimer > 0 ? -0.95f : 0.0f, sc = (gRoomNum + 1 >= (int)gAllRdtFiles.size()) ? 1.65f : 1.35f;
       for (const auto& t : gZombieTris) drawSmoothTri(px, t, e.x, zy, e.z, atan2f(gPX - e.x, gPZ - e.z), gAnimT * 0.8f, zm, true, sc, camX, camY, camZ, gPX, 1.0f, gPZ, gZombieCluts, gZombieRawIdx);

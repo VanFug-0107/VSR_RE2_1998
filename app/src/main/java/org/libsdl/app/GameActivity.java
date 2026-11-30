@@ -69,7 +69,10 @@ public class GameActivity extends Activity {
     @Override protected void onDraw(Canvas c) {
       NativeRender(buf.array()); bmp.setPixels(buf.array(), 0, 320, 0, 0, 320, 240);
       dst.set(0, 0, getWidth(), getHeight()); c.drawBitmap(bmp, null, dst, null);
-      String st = NativeGetStatus(); c.drawText(st, 20, 38, paint); if (actRef != null) { boolean showAct = st.contains("TAP ACT") || st.contains("INVENTORY"); actRef.setVisibility(showAct ? View.VISIBLE : View.GONE); } postInvalidateDelayed(16);
+      String st = NativeGetStatus(); c.drawText(st, 20, 38, paint); if (actRef != null) { boolean showAct = st.contains("TAP ACT") || st.contains("INVENTORY"); actRef.setVisibility(showAct ? View.VISIBLE : View.GONE); } int sfx = NativeAction(14, 0);
+      if (sfx == 6) playSFX("Common/Sound/CORE", "CORE11.SAP");
+      else if (sfx == 7) playSFX("Common/Sound/CORE", "CORE15.SAP");
+      postInvalidateDelayed(16);
     }
   }
 
@@ -81,16 +84,29 @@ public class GameActivity extends Activity {
     FrameLayout root = new FrameLayout(this); RenderView rv = new RenderView(this, gameDataPath); root.addView(rv); playOriginalBGM("MAIN00.SAP");
 
     menuOverlay = new LinearLayout(this); menuOverlay.setOrientation(LinearLayout.VERTICAL);
-    menuOverlay.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM); menuOverlay.setPadding(0, 0, 0, 24);
+    menuOverlay.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM); menuOverlay.setPadding(0, 0, 0, 18);
+
+    Button bLoad = makeClassicMenuBtn("LOAD GAME");
+    bLoad.setOnClickListener(v -> {
+      playSFX("Common/Sound/CORE", "CORE01.SAP");
+      if (NativeAction(13, 0) == 5) { menuOverlay.setVisibility(View.GONE); hudOverlay.setVisibility(View.VISIBLE); playOriginalBGM("MAIN02.SAP"); }
+      else Toast.makeText(this, "NO SAVED DATA IN SLOT 1", Toast.LENGTH_SHORT).show();
+    });
+
+    Button bNewLeon = makeClassicMenuBtn("NEW GAME  (LEON)");
+    bNewLeon.setOnClickListener(v -> startMode(0));
+
+    Button bNewClaire = makeClassicMenuBtn("NEW GAME  (CLAIRE)");
+    bNewClaire.setOnClickListener(v -> startMode(1));
 
     LinearLayout optRow = new LinearLayout(this); optRow.setGravity(Gravity.CENTER);
-    Button bScen = makeSmallBtn("SCENARIO: A"); bScen.setOnClickListener(v -> { scenIdx = (scenIdx + 1) % 2; NativeAction(10, 0); bScen.setText(scenIdx == 0 ? "SCENARIO: A" : "SCENARIO: B"); playSFX("Common/Sound/CORE", "CORE01.SAP"); });
-    Button bDiff = makeSmallBtn("DIFF: NORMAL"); bDiff.setOnClickListener(v -> { diffIdx = (diffIdx + 1) % 3; NativeAction(11, 0); bDiff.setText(diffIdx == 0 ? "DIFF: EASY" : (diffIdx == 1 ? "DIFF: NORMAL" : "DIFF: HARD")); playSFX("Common/Sound/CORE", "CORE01.SAP"); });
-    Button bLoad = makeSmallBtn("LOAD SLOT 1"); bLoad.setOnClickListener(v -> { if (NativeAction(13, 0) == 5) { menuOverlay.setVisibility(View.GONE); hudOverlay.setVisibility(View.VISIBLE); playSFX("Common/Sound/CORE", "CORE01.SAP"); playOriginalBGM("MAIN02.SAP"); } });
-    optRow.addView(bScen); optRow.addView(bDiff); optRow.addView(bLoad); menuOverlay.addView(optRow);
+    Button bOptScen = makeClassicOptBtn("OPTION: SCENARIO A");
+    bOptScen.setOnClickListener(v -> { scenIdx = (scenIdx + 1) % 2; NativeAction(10, 0); bOptScen.setText(scenIdx == 0 ? "OPTION: SCENARIO A" : "OPTION: SCENARIO B"); playSFX("Common/Sound/CORE", "CORE00.SAP"); });
+    Button bOptDiff = makeClassicOptBtn("DIFFICULTY: NORMAL");
+    bOptDiff.setOnClickListener(v -> { diffIdx = (diffIdx + 1) % 3; NativeAction(11, 0); bOptDiff.setText(diffIdx == 0 ? "DIFFICULTY: EASY" : (diffIdx == 1 ? "DIFFICULTY: NORMAL" : "DIFFICULTY: HARD")); playSFX("Common/Sound/CORE", "CORE00.SAP"); });
+    optRow.addView(bOptScen); optRow.addView(bOptDiff);
 
-    Button b0 = makeBtn("NEW GAME — LEON S. KENNEDY"); b0.setOnClickListener(v -> startMode(0)); menuOverlay.addView(b0);
-    Button b1 = makeBtn("NEW GAME — CLAIRE REDFIELD"); b1.setOnClickListener(v -> startMode(1)); menuOverlay.addView(b1);
+    menuOverlay.addView(bLoad); menuOverlay.addView(bNewLeon); menuOverlay.addView(bNewClaire); menuOverlay.addView(optRow);
     root.addView(menuOverlay);
 
     hudOverlay = new FrameLayout(this); hudOverlay.setVisibility(View.GONE);
@@ -114,6 +130,16 @@ public class GameActivity extends Activity {
   }
 
   @Override protected void onDestroy() { super.onDestroy(); stopBGM(); }
+  private Button makeClassicMenuBtn(String t) {
+    Button b = new Button(this); b.setText(t); b.setTextColor(Color.WHITE); b.setTextSize(17); b.setTypeface(Typeface.SERIF, Typeface.BOLD);
+    b.setShadowLayer(6, 2, 2, Color.BLACK); b.setBackgroundColor(Color.TRANSPARENT);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(480, 62); lp.setMargins(0, 0, 0, 0); b.setLayoutParams(lp); return b;
+  }
+  private Button makeClassicOptBtn(String t) {
+    Button b = new Button(this); b.setText(t); b.setTextColor(Color.LTGRAY); b.setTextSize(12); b.setTypeface(Typeface.SERIF);
+    b.setShadowLayer(4, 1, 1, Color.BLACK); b.setBackgroundColor(Color.TRANSPARENT);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(260, 54); lp.setMargins(6, 0, 6, 0); b.setLayoutParams(lp); return b;
+  }
   private Button makeSmallBtn(String t) { Button b = new Button(this); b.setText(t); b.setTextColor(Color.WHITE); b.setTextSize(12); b.setBackgroundColor(Color.argb(190, 40, 20, 25)); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(210, 68); lp.setMargins(6, 4, 6, 4); b.setLayoutParams(lp); return b; }
   private Button makeBtn(String t) {
     Button b = new Button(this); b.setText(t); b.setTextColor(Color.WHITE); b.setTypeface(Typeface.DEFAULT_BOLD);
@@ -132,7 +158,7 @@ public class GameActivity extends Activity {
     b.setOnTouchListener((v, e) -> {
       int d = e.getActionMasked() == MotionEvent.ACTION_DOWN ? 1 : 0; int res = NativeAction(cmd, d);
       if (res == 1) playSFX("Common/Sound/ARMS", "WEAPON01.SAP"); else if (res == 2) playSFX("Common/Sound/ARMS", "WEAPON02.SAP");
-      else if (res == 3) playSFX("Common/Sound/DOOR", "DOOR00.SAP"); else if (res == 4) playOriginalBGM("MAIN14.SAP"); else if (res == 5) playSFX("Common/Sound/CORE", "CORE01.SAP");
+      else if (res == 3) playSFX("Common/Sound/DOOR", "DOOR00.SAP"); else if (res == 4) playOriginalBGM("MAIN14.SAP"); else if (res == 5) playSFX("Common/Sound/CORE", "CORE01.SAP"); else if (res == 6) playSFX("Common/Sound/CORE", "CORE11.SAP");
       return true;
     }); p.addView(b); return b;
   }

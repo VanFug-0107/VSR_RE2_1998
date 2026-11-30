@@ -57,7 +57,7 @@ public class LoaderActivity extends Activity {
         root.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("VERSION 6.0.0  •  BY VANFUG");
+        sub.setText("VERSION 7.0.0  •  BY VANFUG");
         sub.setTextSize(12);
         sub.setTextColor(Color.parseColor("#D1D1D6"));
         sub.setGravity(Gravity.CENTER);
