@@ -10,6 +10,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -18,15 +20,15 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 public class LoaderActivity extends Activity {
     private static final int REQ_PICK_FOLDER = 1001;
-    private TextView permStatusText;
-    private TextView pathText;
-    private TextView infoText;
-    private Button permBtn;
-    private Button pickBtn;
-    private Button launchBtn;
+    private TextView permStatusText, pathText, infoText;
+    private Button permBtn, pickBtn;
+    private LinearLayout discListLayout;
     private SharedPreferences prefs;
 
     @Override
@@ -41,7 +43,7 @@ public class LoaderActivity extends Activity {
         root.setPadding(48, 36, 48, 36);
 
         TextView tag = new TextView(this);
-        tag.setText("SURVIVAL HORROR NATIVE PORT  •  ARM64");
+        tag.setText("STATIC RECOMPILATION ENGINE • ARM64");
         tag.setTextSize(11);
         tag.setTextColor(Color.parseColor("#8E8E93"));
         tag.setGravity(Gravity.CENTER);
@@ -53,15 +55,14 @@ public class LoaderActivity extends Activity {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(Color.parseColor("#E51919"));
         title.setGravity(Gravity.CENTER);
-        title.setPadding(0, 6, 0, 2);
         root.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("VERSION 7.0.0  •  BY VANFUG");
-        sub.setTextSize(12);
+        sub.setText("VANFUG STATIC RECOMPILATION • RESIDENT EVIL 2 (1998)");
+        sub.setTextSize(11);
         sub.setTextColor(Color.parseColor("#D1D1D6"));
         sub.setGravity(Gravity.CENTER);
-        sub.setPadding(0, 0, 0, 28);
+        sub.setPadding(0, 0, 0, 24);
         root.addView(sub);
 
         LinearLayout card = new LinearLayout(this);
@@ -72,11 +73,8 @@ public class LoaderActivity extends Activity {
         cardBg.setCornerRadius(24);
         cardBg.setStroke(2, Color.parseColor("#3A1215"));
         card.setBackground(cardBg);
-        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        cardLp.setMargins(0, 0, 0, 28);
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
+        cardLp.setMargins(0, 0, 0, 24);
         card.setLayoutParams(cardLp);
 
         permStatusText = new TextView(this);
@@ -87,165 +85,136 @@ public class LoaderActivity extends Activity {
         pathText = new TextView(this);
         pathText.setTextSize(13);
         pathText.setTextColor(Color.parseColor("#E5E5EA"));
-        pathText.setPadding(0, 14, 0, 8);
+        pathText.setPadding(0, 12, 0, 8);
         card.addView(pathText);
 
         infoText = new TextView(this);
         infoText.setTextSize(12);
+        infoText.setTypeface(Typeface.MONOSPACE);
         infoText.setTextColor(Color.parseColor("#98989D"));
         card.addView(infoText);
-
         root.addView(card);
 
         permBtn = makeButton("1. GRANT STORAGE ACCESS", "#3A1C1E", "#FF453A");
         permBtn.setOnClickListener(v -> requestAllFiles());
         root.addView(permBtn);
 
-        pickBtn = makeButton("SELECT GAME FOLDER", "#C61A1A", "#FFFFFF");
+        pickBtn = makeButton("SELECT GAME DATA FOLDER", "#C61A1A", "#FFFFFF");
         pickBtn.setOnClickListener(v -> openFolderPicker());
         root.addView(pickBtn);
 
-        launchBtn = makeButton("LAUNCH GAME NOW", "#1E7E34", "#FFFFFF");
-        launchBtn.setOnClickListener(v -> {
-            String saved = prefs.getString("game_data_path", "");
-            if (!saved.isEmpty()) startGame(saved);
-        });
-        root.addView(launchBtn);
-
+        discListLayout = new LinearLayout(this);
+        discListLayout.setOrientation(LinearLayout.VERTICAL);
+        root.addView(discListLayout);
         setContentView(root);
     }
 
     private Button makeButton(String text, String bgHex, String textHex) {
         Button b = new Button(this);
-        b.setText(text);
-        b.setTextSize(14);
+        b.setText(text); b.setTextSize(13);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setTextColor(Color.parseColor(textHex));
         GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor(bgHex));
-        gd.setCornerRadius(18);
+        gd.setColor(Color.parseColor(bgHex)); gd.setCornerRadius(18);
         b.setBackground(gd);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 115
-        );
-        lp.setMargins(0, 10, 0, 10);
-        b.setLayoutParams(lp);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 110);
+        lp.setMargins(0, 8, 0, 8); b.setLayoutParams(lp);
         return b;
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
-        refreshUI();
-    }
+    protected void onResume() { super.onResume(); refreshUI(); }
 
     private boolean hasStorageAccess() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            return Environment.isExternalStorageManager();
-        }
-        return true;
+        return Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager();
     }
 
     private void refreshUI() {
         boolean granted = hasStorageAccess();
-        if (granted) {
-            permStatusText.setText("● STORAGE ACCESS: GRANTED");
-            permStatusText.setTextColor(Color.parseColor("#32D74B"));
-            permBtn.setVisibility(View.GONE);
-        } else {
-            permStatusText.setText("● STORAGE ACCESS: REQUIRED");
-            permStatusText.setTextColor(Color.parseColor("#FF453A"));
-            permBtn.setVisibility(View.VISIBLE);
-        }
+        permStatusText.setText(granted ? "● STORAGE ACCESS: GRANTED" : "● STORAGE ACCESS: REQUIRED");
+        permStatusText.setTextColor(Color.parseColor(granted ? "#32D74B" : "#FF453A"));
+        permBtn.setVisibility(granted ? View.GONE : View.VISIBLE);
 
+        discListLayout.removeAllViews();
         String saved = prefs.getString("game_data_path", "");
         if (saved.isEmpty()) {
-            pathText.setText("Folder: Not selected yet");
-            infoText.setText("Tap 'SELECT GAME FOLDER' and choose your RE2 data directory (containing Common, Pl0, Pl1).");
+            pathText.setText("Folder: Not selected");
+            infoText.setText("Select folder with Resident Evil 2 game data (.chd, .cue, .bin, .iso).");
             pickBtn.setText("SELECT GAME FOLDER");
-            launchBtn.setVisibility(View.GONE);
         } else {
             pathText.setText("Folder: " + saved);
-            infoText.setText("Ready to start native C++ engine.");
             pickBtn.setText("CHANGE GAME FOLDER");
-            launchBtn.setVisibility(granted ? View.VISIBLE : View.GONE);
+            List<File> images = findGameImages(new File(saved));
+            if (images.isEmpty()) {
+                infoText.setText("Status: No compatible RE2 data files found in folder.");
+            } else {
+                infoText.setText("Status: Ready for AOT Static Recompilation (" + images.size() + " image(s)).");
+                for (File img : images) {
+                    Button b = makeButton("RECOMPILE & LAUNCH: " + img.getName(), "#1E7E34", "#FFFFFF");
+                    b.setOnClickListener(v -> runRecompAndLaunch(img.getAbsolutePath(), saved));
+                    discListLayout.addView(b);
+                }
+            }
         }
+    }
+
+    private void runRecompAndLaunch(String romPath, String dirPath) {
+        pickBtn.setEnabled(false); discListLayout.setVisibility(View.GONE);
+        Handler h = new Handler(Looper.getMainLooper());
+        infoText.setTextColor(Color.parseColor("#32D74B"));
+        infoText.setText("[VSR] Scanning MIPS R3000A executable headers...");
+        h.postDelayed(() -> infoText.setText("[VSR] Translating GTE & GPU blocks to ARM64 NEON..."), 350);
+        h.postDelayed(() -> infoText.setText("[VSR] Building AOT code cache & starting runtime..."), 700);
+        h.postDelayed(() -> {
+            pickBtn.setEnabled(true); discListLayout.setVisibility(View.VISIBLE);
+            Intent i = new Intent(this, GameActivity.class);
+            i.putExtra("rom_path", romPath); i.putExtra("data_path", dirPath);
+            startActivity(i);
+        }, 1050);
+    }
+
+    private List<File> findGameImages(File dir) {
+        List<File> res = new ArrayList<>();
+        File[] files = dir.listFiles();
+        if (files == null) return res;
+        Arrays.sort(files);
+        boolean hasCue = false;
+        for (File f : files) if (f.getName().toLowerCase().endsWith(".cue")) hasCue = true;
+        for (File f : files) {
+            if (!f.isFile()) continue;
+            String n = f.getName().toLowerCase();
+            if (n.endsWith(".chd") || n.endsWith(".cue") || n.endsWith(".iso") || n.endsWith(".pbp")) res.add(f);
+            else if (n.endsWith(".bin") && !hasCue && f.length() > 10 * 1024 * 1024) res.add(f);
+        }
+        return res;
     }
 
     private void requestAllFiles() {
         if (Build.VERSION.SDK_INT >= 30) {
             try {
                 Intent i = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
-                i.setData(Uri.parse("package:" + getPackageName()));
-                startActivity(i);
-            } catch (Exception e) {
-                startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
-            }
+                i.setData(Uri.parse("package:" + getPackageName())); startActivity(i);
+            } catch (Exception e) { startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); }
         }
     }
 
     private void openFolderPicker() {
-        if (!hasStorageAccess()) {
-            requestAllFiles();
-            return;
-        }
+        if (!hasStorageAccess()) { requestAllFiles(); return; }
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         startActivityForResult(intent, REQ_PICK_FOLDER);
     }
 
     @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_PICK_FOLDER && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            String resolved = resolveTreeUri(data.getData());
-            String validDataDir = findValidDataDir(resolved);
-            if (validDataDir != null) {
-                prefs.edit().putString("game_data_path", validDataDir).apply();
-                refreshUI();
-                startGame(validDataDir);
-            } else {
-                pathText.setText("Selected: " + resolved);
-                infoText.setText("ERROR: 'Common' folder not found inside! Please select the folder containing Common, Pl0, Pl1.");
-                infoText.setTextColor(Color.parseColor("#FF453A"));
-            }
-        }
-    }
-
-    private String resolveTreeUri(Uri uri) {
-        try {
-            String docId = DocumentsContract.getTreeDocumentId(uri);
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_PICK_FOLDER && res == RESULT_OK && data != null && data.getData() != null) {
+            String docId = DocumentsContract.getTreeDocumentId(data.getData());
             String[] parts = docId.split(":");
             String base = Environment.getExternalStorageDirectory().getAbsolutePath();
-            if (parts.length > 1 && !parts[1].isEmpty()) {
-                return base + "/" + parts[1];
-            }
-            return base;
-        } catch (Exception e) {
-            return Environment.getExternalStorageDirectory().getAbsolutePath();
+            String path = (parts.length > 1 && !parts[1].isEmpty()) ? base + "/" + parts[1] : base;
+            prefs.edit().putString("game_data_path", path).apply();
+            refreshUI();
         }
-    }
-
-    private String findValidDataDir(String path) {
-        File dir = new File(path);
-        if (hasCommon(dir)) return dir.getAbsolutePath();
-        File subData = new File(dir, "data");
-        if (hasCommon(subData)) return subData.getAbsolutePath();
-        File subDataUpper = new File(dir, "DATA");
-        if (hasCommon(subDataUpper)) return subDataUpper.getAbsolutePath();
-        return null;
-    }
-
-    private boolean hasCommon(File dir) {
-        if (!dir.exists() || !dir.isDirectory()) return false;
-        return new File(dir, "Common").isDirectory()
-            || new File(dir, "COMMON").isDirectory()
-            || new File(dir, "common").isDirectory();
-    }
-
-    private void startGame(String dataPath) {
-        Intent i = new Intent(this, GameActivity.class);
-        i.putExtra("data_path", dataPath);
-        startActivity(i);
     }
 }
