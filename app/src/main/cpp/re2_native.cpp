@@ -408,6 +408,25 @@ static void loadModels(int charIdx) {
   if (fzt) { parseTIMCluts(fzt, 0, gZombieCluts, gZombieRawIdx); fclose(fzt); }
 }
 
+static std::vector<std::string> gAllRdtFiles;
+static void scanAllRooms(int charIdx) {
+  gAllRdtFiles.clear();
+  std::string rdpDir = findCI(findCI(gBasePath, charIdx == 1 ? "Pl1" : "Pl0"), "RDP");
+  DIR* dir = opendir(rdpDir.c_str());
+  if (dir) {
+    struct dirent* e;
+    while ((e = readdir(dir)) != nullptr) {
+      std::string fn = e->d_name;
+      if (fn.size() > 8 && strcasecmp(fn.substr(fn.size() - 4).c_str(), ".rdt") == 0) gAllRdtFiles.push_back(fn);
+    }
+    closedir(dir);
+  }
+  std::sort(gAllRdtFiles.begin(), gAllRdtFiles.end());
+  if (gAllRdtFiles.empty()) {
+    for (int i = 0; i < 16; i++) { std::vector<char> b(32, 0); snprintf(b.data(), 32, "ROOM10%X0.RDT", i); gAllRdtFiles.push_back(b.data()); }
+  }
+}
+
 struct RoomCam { float cx, cy, cz, tx, ty, tz, fov; };
 static std::vector<RoomCam> gCams;
 
