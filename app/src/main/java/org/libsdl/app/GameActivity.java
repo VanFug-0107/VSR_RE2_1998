@@ -123,7 +123,8 @@ public class GameActivity extends Activity {
   private void addDir(FrameLayout p, String s, int l, int bot, int d) {
     Button b = new Button(this); b.setText(s); b.setTextColor(Color.WHITE); b.setBackgroundColor(Color.argb(145, 40, 40, 48));
     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(80, 80, Gravity.BOTTOM | Gravity.START); lp.setMargins(l, 0, 0, bot); b.setLayoutParams(lp);
-    b.setOnTouchListener((v, e) -> { int a = e.getActionMasked(); NativeAction(2, (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE) ? d : 0); return true; }); p.addView(b); return b;
+    b.setOnTouchListener((v, e) -> { int a = e.getActionMasked(); NativeAction(2, (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE) ? d : 0); return true; });
+    p.addView(b);
   }
   private Button addActBtn(FrameLayout p, String s, int right, int bot, int w, int h, int col, int cmd) {
     Button b = new Button(this); b.setText(s); b.setTextColor(Color.WHITE); b.setTypeface(Typeface.DEFAULT_BOLD); b.setBackgroundColor(col);
