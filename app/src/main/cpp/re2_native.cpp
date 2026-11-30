@@ -34,9 +34,9 @@ static int gPlayerHP = 100, gKills = 0, gEndTimer = 0;
 static uint32_t gPlayFrames = 0;
 static std::string gNoticeMsg = "";
 static int gNoticeTimer = 0;
-static const int kAdaptTable = {230, 230, 230, 230, 307, 409, 512, 614, 768, 614, 512, 409, 307, 230, 230, 230};
-static const int kCoeff1 = {256, 512, 0, 192, 240, 460, 392};
-static const int kCoeff2 = {0, -256, 0, 64, 0, -208, -232};
+static const std::vector<int> kAdaptTable = {230, 230, 230, 230, 307, 409, 512, 614, 768, 614, 512, 409, 307, 230, 230, 230};
+static const std::vector<int> kCoeff1 = {256, 512, 0, 192, 240, 460, 392};
+static const std::vector<int> kCoeff2 = {0, -256, 0, 64, 0, -208, -232};
 static inline int16_t clamp16(int v) { return v < -32768 ? -32768 : (v > 32767 ? 32767 : (int16_t)v); }
 
 static std::vector<int16_t> decodeSapAdpcm(const std::string& path, int& outRate, int& outChannels) {
@@ -77,27 +77,27 @@ static std::vector<int16_t> decodeSapAdpcm(const std::string& path, int& outRate
       int s1_0 = *(int16_t*)(blk + 6), s1_1 = *(int16_t*)(blk + 8);
       int s2_0 = *(int16_t*)(blk + 10), s2_1 = *(int16_t*)(blk + 12);
       pcm.push_back((int16_t)s2_0); pcm.push_back((int16_t)s2_1); pcm.push_back((int16_t)s1_0); pcm.push_back((int16_t)s1_1);
-      int c1_0 = *(kCoeff1 + p0), c2_0 = *(kCoeff2 + p0), c1_1 = *(kCoeff1 + p1), c2_1 = *(kCoeff2 + p1);
+      int c1_0 = kCoeff1.at(p0), c2_0 = kCoeff2.at(p0), c1_1 = kCoeff1.at(p1), c2_1 = kCoeff2.at(p1);
       for (int i = 14; i < blockAlign; i++) {
         uint8_t byte = *(blk + i);
         int n0 = (byte >> 4) & 0xF; if (n0 >= 8) n0 -= 16;
         int16_t out0 = clamp16(((s1_0 * c1_0) + (s2_0 * c2_0)) / 256 + n0 * d0);
-        s2_0 = s1_0; s1_0 = out0; d0 = std::max(16, (*(kAdaptTable + (byte >> 4)) * d0) / 256);
+        s2_0 = s1_0; s1_0 = out0; d0 = std::max(16, (kAdaptTable.at((byte >> 4) & 15) * d0) / 256);
         int n1 = byte & 0xF; if (n1 >= 8) n1 -= 16;
         int16_t out1 = clamp16(((s1_1 * c1_1) + (s2_1 * c2_1)) / 256 + n1 * d1);
-        s2_1 = s1_1; s1_1 = out1; d1 = std::max(16, (*(kAdaptTable + (byte & 0xF)) * d1) / 256);
+        s2_1 = s1_1; s1_1 = out1; d1 = std::max(16, (kAdaptTable.at(byte & 15) * d1) / 256);
         pcm.push_back(out0); pcm.push_back(out1);
       }
     } else {
       int p0 = (*(blk + 0)) % 7, d0 = *(int16_t*)(blk + 1), s1_0 = *(int16_t*)(blk + 3), s2_0 = *(int16_t*)(blk + 5);
       pcm.push_back((int16_t)s2_0); pcm.push_back((int16_t)s1_0);
-      int c1_0 = *(kCoeff1 + p0), c2_0 = *(kCoeff2 + p0);
+      int c1_0 = kCoeff1.at(p0), c2_0 = kCoeff2.at(p0);
       for (int i = 7; i < blockAlign; i++) {
         uint8_t byte = *(blk + i);
         for (int s = 0; s < 2; s++) {
           int nib = (s == 0) ? ((byte >> 4) & 0xF) : (byte & 0xF); int uNib = nib; if (nib >= 8) nib -= 16;
           int16_t out = clamp16(((s1_0 * c1_0) + (s2_0 * c2_0)) / 256 + nib * d0);
-          s2_0 = s1_0; s1_0 = out; d0 = std::max(16, (*(kAdaptTable + uNib) * d0) / 256); pcm.push_back(out);
+          s2_0 = s1_0; s1_0 = out; d0 = std::max(16, (kAdaptTable.at(uNib & 15) * d0) / 256); pcm.push_back(out);
         }
       }
     }
@@ -354,6 +354,26 @@ static void loadModels(int charIdx) {
   FILE* fzt = fopen(findCI(emdDir, "EM010.TIM").c_str(), "rb");
   if (fzt) { parseTIMCluts(fzt, 0, gZombieCluts, gZombieRawIdx); fclose(fzt); }
 }
+
+static std::vector<std::string> gAllRdtFiles;
+static void scanAllRooms(int charIdx) {
+  gAllRdtFiles.clear();
+  std::string rdpDir = findCI(findCI(gBasePath, charIdx == 1 ? "Pl1" : "Pl0"), "RDP");
+  DIR* dir = opendir(rdpDir.c_str());
+  if (dir) {
+    struct dirent* e;
+    while ((e = readdir(dir)) != nullptr) {
+      std::string fn = e->d_name;
+      if (fn.size() > 8 && strcasecmp(fn.substr(fn.size() - 4).c_str(), ".rdt") == 0) gAllRdtFiles.push_back(fn);
+    }
+    closedir(dir);
+  }
+  std::sort(gAllRdtFiles.begin(), gAllRdtFiles.end());
+  if (gAllRdtFiles.empty()) {
+    for (int i = 0; i < 16; i++) { std::vector<char> b(32, 0); snprintf(b.data(), 32, "ROOM10%X0.RDT", i); gAllRdtFiles.push_back(b.data()); }
+  }
+}
+
 struct RoomCam { float cx, cy, cz, tx, ty, tz, fov; };
 static std::vector<RoomCam> gCams;
 
@@ -372,7 +392,7 @@ static void setupStageWorld(int roomIdx) {
   if (roomIdx % 2 == 0) gRoomItems.push_back({-2.2f, -0.5f, 4, 15, false});
   else gRoomItems.push_back({2.2f, -0.8f, 5, 1, false});
   if (roomIdx == 1) gRoomItems.push_back({-1.8f, 2.2f, 2, 7, false});
-  if (roomIdx == 3) gRoomItems.push_back({1.9f, 2.4f, 7, 1, false});
+  if (roomIdx == 2) gRoomItems.push_back({1.8f, 2.1f, 9, 1, false}); if (roomIdx == 3) gRoomItems.push_back({1.9f, 2.4f, 7, 1, false});
   if (roomIdx == 6) gRoomItems.push_back({-2.0f, 2.0f, 3, 6, false});
   if (roomIdx == 9) gRoomItems.push_back({1.5f, 1.5f, 6, 1, false});
 }
@@ -380,8 +400,8 @@ static void setupStageWorld(int roomIdx) {
 static void loadRoomRDT(int charIdx, int roomIdx) {
   gCams.clear();
   std::string rdpDir = findCI(findCI(gBasePath, charIdx == 1 ? "Pl1" : "Pl0"), "RDP");
-  std::vector<char> rName(32, 0); snprintf(rName.data(), 32, "ROOM10%X0.RDT", roomIdx & 0xF);
-  FILE* f = fopen(findCI(rdpDir, rName.data()).c_str(), "rb");
+  if (gAllRdtFiles.empty()) scanAllRooms(charIdx); std::string curRdt = gAllRdtFiles.at(roomIdx % (int)gAllRdtFiles.size());
+  FILE* f = fopen(findCI(rdpDir, curRdt.c_str()).c_str(), "rb");
   if (f) {
     std::vector<uint8_t> hdr(64, 0); fread(hdr.data(), 1, 64, f);
     int nCam = hdr.at(1); uint32_t camOff = *(uint32_t*)(hdr.data() + 36);
@@ -484,14 +504,14 @@ static bool loadFromSlot(int slot) {
   fread(&gRoomNum, sizeof(int), 1, f); fread(&gPlayerHP, sizeof(int), 1, f); fread(&gKills, sizeof(int), 1, f);
   fread(&gEquippedSlot, sizeof(int), 1, f); fread(&gPlayFrames, sizeof(int), 1, f);
   fread(gInvId.data(), sizeof(int), 8, f); fread(gInvQty.data(), sizeof(int), 8, f); fclose(f);
-  gMode = 2; gShowInv = false; loadModels(gChar); loadRoomRDT(gChar, gRoomNum);
+  gMode = 2; gShowInv = false; scanAllRooms(gChar); loadModels(gChar); loadRoomRDT(gChar, gRoomNum);
   showNotice("LOADED SLOT " + std::to_string(slot + 1)); return true;
 }
 
 static const char* itemName(int id) {
   if (id == 1) return "H&K VP70 HANDGUN"; if (id == 2) return "REMINGTON M1100"; if (id == 3) return "MAGNUM .50AE";
   if (id == 4) return "9MM / SHELLS BOX"; if (id == 5) return "GREEN HERB"; if (id == 6) return "FIRST AID SPRAY";
-  if (id == 7) return "RPD SPADE KEY"; if (id == 8) return "INK RIBBON"; return "EMPTY";
+  if (id == 7) return "RPD SPADE KEY"; if (id == 8) return "INK RIBBON"; if (id == 9) return "RED HERB"; if (id == 10) return "MIXED HERB (G+R)"; return "EMPTY";
 }
 
 static void drawRadarAndUI(jint* px) {
@@ -544,11 +564,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_libsdl_app_GameActivity_NativeInit
     gHasEnd   = decodeADT(findCI(datp, "end00.adt"), gEndPixels);
     gHasClear = decodeADT(findCI(datp, "clear1.adt"), gClearPixels);
   }
-  return env->NewStringUTF("RESIDENT EVIL 2 (1998) — v3.0.0");
+  return env->NewStringUTF("RESIDENT EVIL 2 (1998) — v5.0.0");
 }
 
 extern "C" JNIEXPORT jstring JNICALL Java_org_libsdl_app_GameActivity_NativeGetStatus(JNIEnv* env, jclass) {
-  if (gMode == 0) return env->NewStringUTF("RESIDENT EVIL 2 (1998) — v3.0.0 EDITION");
+  if (gMode == 0) return env->NewStringUTF("RESIDENT EVIL 2 (1998) — v5.0.0 EDITION");
   if (gMode == 1) return env->NewStringUTF("SEPT. 29, 1998 — RACCOON CITY OUTBREAK (TAP ACT/DOOR)");
   if (gMode == 3) return env->NewStringUTF("YOU ARE DEAD — PRESS TITLE TO LOAD OR RESTART");
   if (gMode == 4) {
@@ -568,8 +588,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_libsdl_app_GameActivity_NativeGetS
   bool nearItem = false;
   for (const auto& it : gRoomItems) if (!it.taken && hypotf(it.x - gPX, it.z - gPZ) < 1.35f) nearItem = true;
   std::vector<char> st(180, 0);
-  snprintf(st.data(), 180, "STAGE %d/12 (%c) • %s • %s (%d) • %s", gRoomNum + 1, gScenario == 0 ? 'A' : 'B', cond, itemName(gInvId.at(gEquippedSlot)), gInvQty.at(gEquippedSlot),
-           nearItem ? "ITEM HERE! TAP ACT" : (nearDoor ? "AT DOOR! TAP ACT" : (gRoomNum == 11 ? "BOSS: TYRANT" : "FIND EXIT DOOR")));
+  snprintf(st.data(), 180, "ROOM %d/%d (%c) • %s • %s (%d) • %s", gRoomNum + 1, (int)gAllRdtFiles.size(), gScenario == 0 ? 'A' : 'B', cond, itemName(gInvId.at(gEquippedSlot)), gInvQty.at(gEquippedSlot),
+           nearItem ? "ITEM HERE! TAP ACT" : (nearDoor ? "AT DOOR! TAP ACT" : (gRoomNum + 1 >= (int)gAllRdtFiles.size() ? "BOSS: TYRANT" : "FIND EXIT DOOR")));
   return env->NewStringUTF(st.data());
 }
 extern "C" JNIEXPORT jint JNICALL Java_org_libsdl_app_GameActivity_NativeAction(JNIEnv*, jclass, jint cmd, jint arg) {
@@ -586,7 +606,7 @@ extern "C" JNIEXPORT jint JNICALL Java_org_libsdl_app_GameActivity_NativeAction(
       gInvQty.at(i) = (i == 0 ? startAmmo : (i == 1 ? 45 : (i == 2 ? 3 : (i == 3 ? 4 : 0))));
     }
     gEquippedSlot = 0; gInvCursor = 0;
-    loadModels(gChar); loadRoomRDT(gChar, gRoomNum); return 1;
+    scanAllRooms(gChar); loadModels(gChar); loadRoomRDT(gChar, gRoomNum); return 1;
   }
   if (cmd == 2) { gJoyDir = arg; return 0; }
   if (cmd == 3 && arg == 1 && gMode == 2 && !gShowInv) {
@@ -603,7 +623,7 @@ extern "C" JNIEXPORT jint JNICALL Java_org_libsdl_app_GameActivity_NativeAction(
         e.hp -= dmg; e.x += sinf(gPAngle) * 0.45f; e.z += cosf(gPAngle) * 0.45f;
         if (e.hp <= 0) {
           gKills++;
-          if (gRoomNum == 11) { gMode = 4; gEndTimer = 240; return 4; }
+          if (gRoomNum + 1 >= (int)gAllRdtFiles.size()) { gMode = 4; gEndTimer = 240; return 4; }
           e.downTimer = 300; e.hp = e.maxHp;
         }
         break;
@@ -618,8 +638,15 @@ extern "C" JNIEXPORT jint JNICALL Java_org_libsdl_app_GameActivity_NativeAction(
     if (gShowInv) {
       int id = gInvId.at(gInvCursor);
       if (id >= 1 && id <= 3) { gEquippedSlot = gInvCursor; showNotice(std::string("EQUIPPED: ") + itemName(id)); return 5; }
-      if ((id == 5 || id == 6) && gInvQty.at(gInvCursor) > 0 && gPlayerHP < 100) {
-        gInvQty.at(gInvCursor)--; gPlayerHP = std::min(100, gPlayerHP + (id == 6 ? 100 : 50));
+      if (id == 9) {
+        for (int s = 0; s < 8; s++) if (gInvId.at(s) == 5 && gInvQty.at(s) > 0) {
+          gInvQty.at(s)--; if (gInvQty.at(s) == 0) gInvId.at(s) = 0;
+          gInvId.at(gInvCursor) = 10; gInvQty.at(gInvCursor) = 1;
+          showNotice("MIXED GREEN + RED HERB (100% HEAL)!"); return 5;
+        }
+      }
+      if ((id == 5 || id == 6 || id == 10) && gInvQty.at(gInvCursor) > 0 && gPlayerHP < 100) {
+        gInvQty.at(gInvCursor)--; gPlayerHP = std::min(100, gPlayerHP + ((id == 6 || id == 10) ? 100 : 50));
         if (gInvQty.at(gInvCursor) == 0) gInvId.at(gInvCursor) = 0;
         showNotice("HEALTH RESTORED!"); return 5;
       }
@@ -635,7 +662,7 @@ extern "C" JNIEXPORT jint JNICALL Java_org_libsdl_app_GameActivity_NativeAction(
         bool hasKey = false; for (int s = 0; s < 8; s++) if (gInvId.at(s) == 7) hasKey = true;
         if (!hasKey) { showNotice("LOCKED! REQUIRES RPD SPADE KEY (STAGE 4)"); return 0; }
       }
-      if (gRoomNum < 11) { gRoomNum++; loadRoomRDT(gChar, gRoomNum); return 3; }
+      if (gRoomNum + 1 < (int)gAllRdtFiles.size()) { gRoomNum++; loadRoomRDT(gChar, gRoomNum); return 3; }
     } else showNotice("WALK CLOSER TO NORTH DOOR OR ITEM!");
   }
   if (cmd == 7) { gRunning = (arg != 0); return 0; }
@@ -676,12 +703,19 @@ extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_GameActivity_NativeRender(
       bool zm = false; if (e.hurtCd > 0) e.hurtCd--;
       if (e.downTimer > 0) e.downTimer--;
       else if (!gShowInv) {
-        float dx = gPX - e.x, dz = gPZ - e.z, d = hypotf(dx, dz), zs = (gRoomNum == 11) ? 0.032f : 0.022f;
+        float dx = gPX - e.x, dz = gPZ - e.z, d = hypotf(dx, dz), zs = (gRoomNum + 1 >= (int)gAllRdtFiles.size()) ? 0.032f : 0.022f;
         if (d > 0.65f) { e.x += (dx / d) * zs; e.z += (dz / d) * zs; zm = true; }
         else if (e.hurtCd == 0) { gPlayerHP -= 15; e.hurtCd = 55; if (gPlayerHP <= 0) { gPlayerHP = 0; gMode = 3; } }
       }
-      float zy = e.downTimer > 0 ? -0.95f : 0.0f, sc = (gRoomNum == 11) ? 1.65f : 1.35f;
+      float zy = e.downTimer > 0 ? -0.95f : 0.0f, sc = (gRoomNum + 1 >= (int)gAllRdtFiles.size()) ? 1.65f : 1.35f;
       for (const auto& t : gZombieTris) drawSmoothTri(px, t, e.x, zy, e.z, atan2f(gPX - e.x, gPZ - e.z), gAnimT * 0.8f, zm, true, sc, camX, camY, camZ, gPX, 1.0f, gPZ, gZombieCluts, gZombieRawIdx);
+    }
+
+    int shX, shY; float shZ;
+    if (proj3D(gPX, 0.02f, gPZ, camX, camY, camZ, gPX, 1.0f, gPZ, 245.0f, shX, shY, shZ)) {
+      for (int sy = -4; sy <= 4; sy++) for (int sx = -9; sx <= 9; sx++)
+        if (sx*sx + sy*sy*4 <= 81 && shX+sx >= 0 && shX+sx < 320 && shY+sy >= 0 && shY+sy < 240)
+          *(px + (shY+sy)*320 + shX+sx) = 0xAA08080C;
     }
     for (const auto& t : gPlayerTris) drawSmoothTri(px, t, gPX, 0.0f, gPZ, gPAngle, gAnimT, moving, gMuzzleTimer > 0, 1.35f, camX, camY, camZ, gPX, 1.0f, gPZ, gPlayerCluts, gPlayerRawIdx);
     if (gMuzzleTimer > 0) gMuzzleTimer--;
