@@ -65,16 +65,22 @@ public class GameActivity extends Activity {
     private final Paint paint = new Paint();
     private final Rect dst = new Rect();
     public Button actRef;
+    public GameActivity hostRef;
     public RenderView(Context ctx, String path) { super(ctx); NativeInit(path); paint.setColor(Color.WHITE); paint.setTextSize(22); paint.setAntiAlias(true); paint.setShadowLayer(4, 2, 2, Color.BLACK); }
     @Override protected void onDraw(Canvas c) {
       NativeRender(buf.array()); bmp.setPixels(buf.array(), 0, 320, 0, 0, 320, 240);
       dst.set(0, 0, getWidth(), getHeight()); c.drawBitmap(bmp, null, dst, null);
-      String st = NativeGetStatus(); c.drawText(st, 20, 38, paint); if (actRef != null) { boolean showAct = st.contains("TAP ACT") || st.contains("INVENTORY"); actRef.setVisibility(showAct ? View.VISIBLE : View.GONE); } int sfx = NativeAction(14, 0);
-      if (sfx == 6) playSFX("Common/Sound/CORE", "CORE11.SAP");
-      else if (sfx == 7) playSFX("Common/Sound/CORE", "CORE15.SAP");
+      String st = NativeGetStatus();
+      c.drawText(st, 20, 38, paint);
+      if (actRef != null) {
+        boolean showAct = st.contains("TAP ACT") || st.contains("INVENTORY");
+        actRef.setVisibility(showAct ? View.VISIBLE : View.GONE);
+      }
       int sfx = NativeAction(14, 0);
-      if (sfx == 6) playSFX("Common/Sound/CORE", "CORE11.SAP");
-      else if (sfx == 7) playSFX("Common/Sound/CORE", "CORE15.SAP");
+      if (hostRef != null) {
+        if (sfx == 6) hostRef.playSFX("Common/Sound/CORE", "CORE11.SAP");
+        else if (sfx == 7) hostRef.playSFX("Common/Sound/CORE", "CORE15.SAP");
+      }
       postInvalidateDelayed(16);
     }
   }
@@ -84,7 +90,7 @@ public class GameActivity extends Activity {
   @Override protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     gameDataPath = getIntent().getStringExtra("data_path"); if (gameDataPath == null) gameDataPath = "/sdcard/VSR_RE2_1998/data";
-    FrameLayout root = new FrameLayout(this); RenderView rv = new RenderView(this, gameDataPath); root.addView(rv); playOriginalBGM("MAIN00.SAP");
+    FrameLayout root = new FrameLayout(this); RenderView rv = new RenderView(this, gameDataPath); rv.hostRef = this; root.addView(rv); playOriginalBGM("MAIN00.SAP");
 
     menuOverlay = new LinearLayout(this); menuOverlay.setOrientation(LinearLayout.VERTICAL);
     menuOverlay.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM); menuOverlay.setPadding(0, 0, 0, 18);
@@ -133,16 +139,6 @@ public class GameActivity extends Activity {
   }
 
   @Override protected void onDestroy() { super.onDestroy(); stopBGM(); }
-  private Button makeClassicMenuBtn(String t) {
-    Button b = new Button(this); b.setText(t); b.setTextColor(Color.WHITE); b.setTextSize(17); b.setTypeface(Typeface.SERIF, Typeface.BOLD);
-    b.setShadowLayer(6, 2, 2, Color.BLACK); b.setBackgroundColor(Color.TRANSPARENT);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(480, 62); lp.setMargins(0, 0, 0, 0); b.setLayoutParams(lp); return b;
-  }
-  private Button makeClassicOptBtn(String t) {
-    Button b = new Button(this); b.setText(t); b.setTextColor(Color.LTGRAY); b.setTextSize(12); b.setTypeface(Typeface.SERIF);
-    b.setShadowLayer(4, 1, 1, Color.BLACK); b.setBackgroundColor(Color.TRANSPARENT);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(260, 54); lp.setMargins(6, 0, 6, 0); b.setLayoutParams(lp); return b;
-  }
   private Button makeClassicMenuBtn(String t) {
     Button b = new Button(this); b.setText(t); b.setTextColor(Color.WHITE); b.setTextSize(17); b.setTypeface(Typeface.SERIF, Typeface.BOLD);
     b.setShadowLayer(6, 2, 2, Color.BLACK); b.setBackgroundColor(Color.TRANSPARENT);
