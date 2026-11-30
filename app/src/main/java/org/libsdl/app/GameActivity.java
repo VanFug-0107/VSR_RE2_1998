@@ -64,11 +64,12 @@ public class GameActivity extends Activity {
     private final Bitmap bmp = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888);
     private final Paint paint = new Paint();
     private final Rect dst = new Rect();
+    public Button actRef;
     public RenderView(Context ctx, String path) { super(ctx); NativeInit(path); paint.setColor(Color.WHITE); paint.setTextSize(22); paint.setAntiAlias(true); paint.setShadowLayer(4, 2, 2, Color.BLACK); }
     @Override protected void onDraw(Canvas c) {
       NativeRender(buf.array()); bmp.setPixels(buf.array(), 0, 320, 0, 0, 320, 240);
       dst.set(0, 0, getWidth(), getHeight()); c.drawBitmap(bmp, null, dst, null);
-      c.drawText(NativeGetStatus(), 20, 38, paint); postInvalidateDelayed(16);
+      String st = NativeGetStatus(); c.drawText(st, 20, 38, paint); if (actRef != null) { boolean showAct = st.contains("TAP ACT") || st.contains("INVENTORY"); actRef.setVisibility(showAct ? View.VISIBLE : View.GONE); } postInvalidateDelayed(16);
     }
   }
 
@@ -77,7 +78,7 @@ public class GameActivity extends Activity {
   @Override protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     gameDataPath = getIntent().getStringExtra("data_path"); if (gameDataPath == null) gameDataPath = "/sdcard/VSR_RE2_1998/data";
-    FrameLayout root = new FrameLayout(this); root.addView(new RenderView(this, gameDataPath)); playOriginalBGM("MAIN00.SAP");
+    FrameLayout root = new FrameLayout(this); RenderView rv = new RenderView(this, gameDataPath); root.addView(rv); playOriginalBGM("MAIN00.SAP");
 
     menuOverlay = new LinearLayout(this); menuOverlay.setOrientation(LinearLayout.VERTICAL);
     menuOverlay.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM); menuOverlay.setPadding(0, 0, 0, 24);
@@ -96,10 +97,10 @@ public class GameActivity extends Activity {
     addDir(hudOverlay, "▲", 110, 180, 1); addDir(hudOverlay, "▼", 110, 30, 2); addDir(hudOverlay, "◀", 30, 105, 3); addDir(hudOverlay, "▶", 190, 105, 4);
     addActBtn(hudOverlay, "FIRE", 30, 44, 195, 92, Color.argb(190, 200, 30, 30), 3);
     addActBtn(hudOverlay, "RUN", 240, 44, 150, 92, Color.argb(175, 30, 120, 200), 7);
-    addActBtn(hudOverlay, "ACT / DOOR", 30, 152, 185, 74, Color.argb(185, 45, 145, 75), 6);
-    addActBtn(hudOverlay, "CAM", 230, 152, 125, 74, Color.argb(165, 65, 65, 80), 5);
-    addActBtn(hudOverlay, "INV", 370, 152, 120, 74, Color.argb(175, 140, 95, 25), 8);
-    addActBtn(hudOverlay, "NEXT / SAVE", 505, 152, 165, 74, Color.argb(175, 85, 55, 140), 9);
+    Button actBtn = addActBtn(hudOverlay, "ACT / DOOR", 30, 152, 185, 74, Color.argb(195, 45, 145, 75), 6); actBtn.setVisibility(View.GONE); rv.actRef = actBtn;
+    
+    addActBtn(hudOverlay, "INV", 230, 152, 135, 74, Color.argb(185, 140, 95, 25), 8);
+    addActBtn(hudOverlay, "SAVE / NEXT", 380, 152, 165, 74, Color.argb(185, 85, 55, 140), 9);
 
     Button tit = new Button(this); tit.setText("TITLE"); tit.setTextColor(Color.WHITE); tit.setBackgroundColor(Color.argb(160, 50, 50, 60));
     FrameLayout.LayoutParams tLp = new FrameLayout.LayoutParams(145, 72, Gravity.TOP | Gravity.END); tLp.setMargins(0, 18, 185, 0); tit.setLayoutParams(tLp);
@@ -122,9 +123,9 @@ public class GameActivity extends Activity {
   private void addDir(FrameLayout p, String s, int l, int bot, int d) {
     Button b = new Button(this); b.setText(s); b.setTextColor(Color.WHITE); b.setBackgroundColor(Color.argb(145, 40, 40, 48));
     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(80, 80, Gravity.BOTTOM | Gravity.START); lp.setMargins(l, 0, 0, bot); b.setLayoutParams(lp);
-    b.setOnTouchListener((v, e) -> { int a = e.getActionMasked(); NativeAction(2, (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE) ? d : 0); return true; }); p.addView(b);
+    b.setOnTouchListener((v, e) -> { int a = e.getActionMasked(); NativeAction(2, (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE) ? d : 0); return true; }); p.addView(b); return b;
   }
-  private void addActBtn(FrameLayout p, String s, int right, int bot, int w, int h, int col, int cmd) {
+  private Button addActBtn(FrameLayout p, String s, int right, int bot, int w, int h, int col, int cmd) {
     Button b = new Button(this); b.setText(s); b.setTextColor(Color.WHITE); b.setTypeface(Typeface.DEFAULT_BOLD); b.setBackgroundColor(col);
     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h, Gravity.BOTTOM | Gravity.END); lp.setMargins(0, 0, right, bot); b.setLayoutParams(lp);
     b.setOnTouchListener((v, e) -> {
@@ -132,7 +133,7 @@ public class GameActivity extends Activity {
       if (res == 1) playSFX("Common/Sound/ARMS", "WEAPON01.SAP"); else if (res == 2) playSFX("Common/Sound/ARMS", "WEAPON02.SAP");
       else if (res == 3) playSFX("Common/Sound/DOOR", "DOOR00.SAP"); else if (res == 4) playOriginalBGM("MAIN14.SAP"); else if (res == 5) playSFX("Common/Sound/CORE", "CORE01.SAP");
       return true;
-    }); p.addView(b);
+    }); p.addView(b); return b;
   }
   private void startMode(int c) { NativeAction(1, c); menuOverlay.setVisibility(View.GONE); hudOverlay.setVisibility(View.VISIBLE); playSFX("Common/Sound/CORE", "CORE01.SAP"); playOriginalBGM("MAIN02.SAP"); }
 }
